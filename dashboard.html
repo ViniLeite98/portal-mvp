@@ -311,6 +311,17 @@ body{font-family:'Segoe UI',sans-serif;background:#f5f7fb;color:#111827;min-heig
 .an-card h3{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6b7280;padding:12px 16px;border-bottom:1px solid #f3f4f6;display:flex;justify-content:space-between;align-items:center;gap:8px;}
 .an-card h3 small{font-weight:600;text-transform:none;letter-spacing:0;color:var(--txt3);font-size:11px;}
 .an-card .corpo{padding:10px 16px 14px;flex:1;min-width:0;}
+.ft-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;}
+.ft{position:relative;border:1px solid #eef0f4;border-radius:10px;overflow:hidden;background:#fff;}
+.ft .im{aspect-ratio:3/4;background:#f3f4f6 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#9ca3af;font-size:22px;}
+.ft .im video{width:100%;height:100%;object-fit:cover;}
+.ft .pos{position:absolute;top:6px;left:6px;background:rgba(17,24,39,.8);color:#fff;font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;}
+.ft .tp{position:absolute;top:6px;right:6px;background:rgba(255,255,255,.9);color:#111827;font-size:11px;border-radius:6px;padding:2px 6px;}
+.ft .inf{padding:7px 9px;font-size:12px;color:#6b7280;}
+.ft .inf b{display:block;font-size:15px;color:#111827;}
+.ft .inf span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#catFotoSel{font-size:12px;border:1px solid #e5e7eb;border-radius:8px;padding:4px 8px;background:#fff;color:#374151;text-transform:none;letter-spacing:0;font-weight:600;}
+.tb tr.cat-lin{cursor:pointer;} .tb tr.cat-lin:hover td{background:#fafbfc;}
 .c4{grid-column:span 4;} .c5{grid-column:span 5;} .c6{grid-column:span 6;} .c7{grid-column:span 7;} .c8{grid-column:span 8;} .c12{grid-column:span 12;}
 /* listas com barra (ranking) */
 .rk{display:flex;flex-direction:column;}
@@ -571,6 +582,7 @@ body{font-family:'Segoe UI',sans-serif;background:#f5f7fb;color:#111827;min-heig
     <div class="an-card c6"><h3>Ranking de visitas ao perfil <small>no período</small></h3><div class="corpo"><div class="rk" id="catRk"></div></div></div>
     <div class="an-card c6"><h3>Tempo médio por modelo <small>segundos no perfil</small></h3><div class="corpo"><div class="rk" id="catTempo"></div></div></div>
     <div class="an-card c12"><h3>Métricas por modelo <small>taxa de clique = perfis abertos ÷ visitas ao site</small></h3><div class="corpo"><div class="tb-wrap"><table class="tb" id="catTb"></table></div></div></div>
+    <div class="an-card c12" id="catFotosCard"><h3>Fotos e vídeos mais vistos <select id="catFotoSel" onchange="AN.catFoto(this.value)"></select></h3><div class="corpo"><div class="ft-grid" id="catFotos"></div><div id="catFotosMais"></div></div></div>
   </div>
 </div>
 <div class="an-tip" id="anTip"></div>
@@ -1877,9 +1889,11 @@ const AN = (() => {
     const corTx = t => t >= .3 ? "#15803d" : t >= .15 ? "#b45309" : "#b91c1c";
     document.getElementById("catTb").innerHTML = `<thead><tr><th>Modelo</th><th>Visitas ao perfil</th><th>vs anterior</th><th>Taxa de clique</th><th>Fotos/vídeos abertos</th><th>Tempo médio</th><th>Total desde o início</th></tr></thead><tbody>` +
       (ms.length ? ms.map(m => { const t = d.visitas ? m.perfis / d.visitas : 0, va = m.perfis_ant ? (m.perfis - m.perfis_ant) / m.perfis_ant : null;
-        return `<tr><td><b>${esc(m.nome)}</b></td><td>${N(m.perfis)}</td><td>${va == null ? "—" : `<span style="color:${va >= 0 ? "#15803d" : "#b91c1c"};font-weight:700">${va >= 0 ? "▲" : "▼"} ${P(Math.abs(va))}</span>`}</td>
+        return `<tr class="cat-lin" title="Ver as fotos mais vistas dela" onclick="AN.catFoto('${esc(m.cpf)}',true)"><td><b>${esc(m.nome)}</b></td><td>${N(m.perfis)}</td><td>${va == null ? "—" : `<span style="color:${va >= 0 ? "#15803d" : "#b91c1c"};font-weight:700">${va >= 0 ? "▲" : "▼"} ${P(Math.abs(va))}</span>`}</td>
           <td><span style="color:${corTx(t)};font-weight:700">${d.visitas ? P(t) : "—"}</span></td><td>${N(m.fotos)}</td><td>${seg(m.tempo)}</td><td>${N(m.total)}</td></tr>`; }).join("")
         : `<tr><td colspan="7" style="text-align:center;color:#9ca3af;padding:18px">Sem visitas no período.</td></tr>`) + "</tbody>";
+
+    renderCatFotos();
 
     // antes × depois: lista de entradas no destaque
     const sel = document.getElementById("catAdSel"), hist = d.destaques || [];
@@ -1887,6 +1901,29 @@ const AN = (() => {
     sel.innerHTML = hist.length ? hist.map(h => `<option value="${h.id}">${esc(h.nome)} · ${new Date(h.inicio).toLocaleDateString("pt-BR")} · ${h.fim ? "saiu em " + new Date(h.fim).toLocaleDateString("pt-BR") : "ativo"}</option>`).join("") : '<option value="">Nenhum destaque registrado ainda</option>';
     sel.value = atual; cat.adSel = atual;
     renderAntesDepois();
+  }
+  // Fotos/vídeos mais vistos: geral ou de uma modelo (clicando na linha da tabela ou escolhendo no seletor)
+  function renderCatFotos() {
+    const todas = (cat.dados && cat.dados.por_foto) || [];
+    const mods = {}; todas.forEach(f => { if (f.cpf) mods[f.cpf] = f.nome || "—"; });
+    if (cat.fotoSel && !mods[cat.fotoSel]) { const m = (cat.dados.por_modelo || []).find(x => x.cpf === cat.fotoSel); mods[cat.fotoSel] = m ? m.nome : "—"; }
+    const sel = document.getElementById("catFotoSel");
+    sel.innerHTML = '<option value="">Todas as modelos</option>' + Object.entries(mods).sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join("");
+    sel.value = cat.fotoSel || "";
+    const L = todas.filter(f => !cat.fotoSel || f.cpf === cat.fotoSel);
+    const lim = cat.fotoLim || 12, box = document.getElementById("catFotos");
+    if (!L.length) { box.innerHTML = '<div style="grid-column:1/-1;color:#9ca3af;font-size:13px;padding:14px 0;text-align:center">Nenhuma foto ou vídeo aberto no período' + (cat.fotoSel ? " para essa modelo" : "") + '.</div>'; document.getElementById("catFotosMais").innerHTML = ""; return; }
+    const url = f => f.path ? client.storage.from("loja-catalogo").getPublicUrl(f.path).data.publicUrl : "";
+    box.innerHTML = L.slice(0, lim).map((f, i) => { const u = url(f), vid = /video/i.test(f.tipo || "");
+      const im = !u ? '<div class="im"><i class="fa fa-image"></i></div>' : vid ? `<div class="im"><video src="${esc(u)}#t=0.5" muted preload="metadata" playsinline></video></div>` : `<a href="${esc(u)}" target="_blank" rel="noopener" class="im" style="background-image:url('${esc(u)}')"></a>`;
+      return `<div class="ft">${im}<span class="pos">${i + 1}º</span>${vid ? '<span class="tp"><i class="fa fa-play"></i></span>' : ""}<div class="inf"><b>${N(f.v)}</b>${f.v === 1 ? "visitante" : "visitantes"} no período<span>${esc(f.nome || "—")} · ${N(f.total)} no total${f.publicada ? "" : " · fora do ar"}</span></div></div>`; }).join("");
+    document.getElementById("catFotosMais").innerHTML = L.length > lim ? `<div style="text-align:center;margin-top:10px"><button style="border:1px solid #e5e7eb;background:#fff;border-radius:8px;padding:7px 14px;font-size:12px;font-weight:600;color:#374151;cursor:pointer" onclick="AN.catFoto(null,false,999)">Ver todas (${N(L.length)})</button></div>` : "";
+  }
+  function catFoto(cpf, rolar, lim) {
+    if (cpf !== null) { cat.fotoSel = cpf || ""; cat.fotoLim = 12; }
+    if (lim) cat.fotoLim = lim;
+    renderCatFotos();
+    if (rolar) document.getElementById("catFotosCard").scrollIntoView({ behavior: "smooth", block: "start" });
   }
   async function renderAntesDepois() {
     const box = document.getElementById("catAd"), h = (cat.dados.destaques || []).find(x => String(x.id) === cat.adSel);
@@ -1965,7 +2002,7 @@ const AN = (() => {
   document.addEventListener("DOMContentLoaded", iniciarDicas);
 
   return {
-    carregar, render, renderClientes, alternarDemo, mostrar, abrirProf, voltarProf, alternarGrupo,
+    carregar, render, renderClientes, alternarDemo, mostrar, abrirProf, voltarProf, alternarGrupo, catFoto,
     mudouPeriodo() { carregar(); },
     get limCli() { return st.limCli; }, set limCli(v) { st.limCli = v; },
     get limProf() { return st.limProf; }, set limProf(v) { st.limProf = v; },

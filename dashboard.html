@@ -1108,7 +1108,7 @@ const AN = (() => {
   // ── Histórico importado do sistema anterior (tabela historico_agendamento) ──
   // Antes desta data o dashboard usa o HISTÓRICO; a partir dela, os atendimentos do sistema novo.
   // (assim o mesmo atendimento não conta duas vezes). Mude quando o sistema novo virar a fonte oficial.
-  const HIST_CORTE = "2026-11-07";
+  const HIST_CORTE = "2026-12-01";
   let periodo = null;      // {ini, fim, pIni, pFim} (p = período anterior, para comparar)
   const st = { limCli: 25, limProf: 10, limServ: 10 };
 
@@ -1242,7 +1242,7 @@ const AN = (() => {
       let av = document.getElementById("avisoHist");
       if (!av){ av = document.createElement("span"); av.id = "avisoHist"; av.style.cssText = "font-size:11.5px;color:#9ca3af;align-self:center;margin-left:auto"; document.getElementById("anFiltros").appendChild(av); }
       const ultDia = new Date(HIST_CORTE + "T12:00:00"); ultDia.setDate(ultDia.getDate() - 1);
-      av.textContent = temHist ? "Inclui histórico importado até " + ultDia.toLocaleDateString("pt-BR") + " · comissão do histórico estimada" : "";
+      av.textContent = temHist ? "Inclui histórico importado até " + ultDia.toLocaleDateString("pt-BR") : "";
       const dq = await buscarTudo(() => {
         let q = client.from("despesa").select("id,descricao,categoria,valor,data_vencimento,data_pagamento,status").order("id");
         return q;
@@ -1488,6 +1488,18 @@ const AN = (() => {
         const { data } = await client.from("atendimento").select("data,status,finalizado_em,comissao_total,terapeuta2_cpf")
           .or("terapeuta1_cpf.eq." + cpf + ",terapeuta2_cpf.eq." + cpf).in("status", ["Agendado", "Confirmado", "Faturado"]).order("data").limit(20000);
         hist = (data || []).map(a => ({ data: a.data, status: a.status, finalizado: !!a.finalizado_em, comissao: Number(a.comissao_total || 0), t2: a.terapeuta2_cpf }));
+        // histórico importado (antes do corte): por CPF, ou pelo nome quando a profissional não tem cadastro ("h:nome")
+        try {
+          const nomeH = cpf.startsWith("h:") ? cpf.slice(2) : null;
+          const hh = await buscarTudo(() => {
+            let q = client.from("historico_agendamento").select("data,situacao,comissao_est,profissional").lt("data", HIST_CORTE).order("data").order("id");
+            return nomeH ? q.is("terapeuta_cpf", null).ilike("profissional", nomeH.replace(/[aeiouc]/g, "_")) : q.eq("terapeuta_cpf", cpf);
+          });
+          const normN = t => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+          hist = hist.concat((hh || []).filter(h => !nomeH || normN(h.profissional) === nomeH)
+            .map(h => ({ data: h.data, status: /n[aã]o comparec/i.test(h.situacao || "") ? "Cancelado" : "Faturado", finalizado: true, comissao: Number(h.comissao_est || 0), t2: null })))
+            .filter(a => a.status !== "Cancelado");
+        } catch (e) { console.warn("Histórico da profissional não carregado:", e); }
       }
       histCache[cpf + (demo ? "d" : "")] = hist;
     }

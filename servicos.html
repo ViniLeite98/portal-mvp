@@ -295,6 +295,10 @@ input:focus,select:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px 
       </div>
       <div class="field"><label>Valor (R$)</label><input id="valor" placeholder="0,00" inputmode="decimal"></div>
       <div class="field"><label>Comissão (R$)</label><input id="comissao" placeholder="0,00" inputmode="decimal"></div>
+      <div class="field span2" id="histPrecoBox" style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:12px;display:none">
+        <div style="font-size:12px;font-weight:600;color:#374151;margin-bottom:6px"><i class="fa fa-clock-rotate-left" style="color:#6366f1;margin-right:5px"></i>Histórico de preços</div>
+        <div id="histPrecoLista" style="font-size:12px;color:#4b5563;max-height:160px;overflow-y:auto"></div>
+      </div>
       <div class="field span2" id="corGrupoInfo" style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:12px;display:none">
         <div style="font-size:12px;font-weight:600;color:#374151;margin-bottom:6px"><i class="fa fa-palette" style="color:#6366f1;margin-right:5px"></i>Cor na agenda</div>
         <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:#6b7280">
@@ -586,6 +590,20 @@ function resetModal(){
   document.getElementById("tempo").value="";
   document.getElementById("status").value="ativo";
   document.getElementById("corGrupoInfo").style.display="none";
+  document.getElementById("histPrecoBox").style.display="none";
+}
+
+async function carregarHistPreco(id){
+  const box=document.getElementById("histPrecoBox"),lista=document.getElementById("histPrecoLista");
+  const{data,error}=await client.from("servico_preco_historico")
+    .select("valor_anterior,valor_novo,comissao_anterior,comissao_novo,alterado_em,alterado_por_nome")
+    .eq("servico_id",id).order("alterado_em",{ascending:false});
+  if(error||!data||!data.length){box.style.display="none";return;}
+  const mud=(a,n,rot)=>Number(a||0)===Number(n||0)?"":`<div>${rot}: R$ ${moeda(a)} → <b>R$ ${moeda(n)}</b></div>`;
+  lista.innerHTML=data.map(h=>`<div style="padding:6px 0;border-top:1px solid #eef0f4">
+    <div style="color:#6b7280">${new Date(h.alterado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}${h.alterado_por_nome?" · "+h.alterado_por_nome:""}</div>
+    ${mud(h.valor_anterior,h.valor_novo,"Valor")}${mud(h.comissao_anterior,h.comissao_novo,"Comissão")}</div>`).join("");
+  box.style.display="";
 }
 
 document.getElementById("grupo").addEventListener("change",function(){
@@ -622,6 +640,7 @@ async function editar(id){
   document.getElementById("status").value=s.status||"ativo";
   document.getElementById("grupo").dispatchEvent(new Event("change"));
   document.getElementById("modalTitulo").textContent=nomeS(s)||"Editar Serviço";
+  carregarHistPreco(id);
   document.getElementById("modal").style.display="flex";
 }
 
@@ -635,6 +654,13 @@ async function salvar(){
     status:document.getElementById("status").value,
   };
   if(!payload.grupo){alert("Selecione o grupo do serviço.");return;}
+  if(idAtual){
+    const ant=dados.find(d=>d.id===idAtual)||{};
+    const mud=[];
+    if(Number(ant.valor||0)!==payload.valor)mud.push(`Valor: R$ ${moeda(ant.valor)} → R$ ${moeda(payload.valor)}`);
+    if(Number(ant.comissao||0)!==payload.comissao)mud.push(`Comissão: R$ ${moeda(ant.comissao)} → R$ ${moeda(payload.comissao)}`);
+    if(mud.length&&!confirm("Confirmar alteração de preço?\n\n"+mud.join("\n")+"\n\nVale para os próximos agendamentos. Os atendimentos já feitos ou já agendados mantêm o valor antigo."))return;
+  }
   let error;
   if(idAtual){({error}=await client.from("servico").update(payload).eq("id",idAtual));}
   else{({error}=await client.from("servico").insert(payload));}

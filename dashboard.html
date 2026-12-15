@@ -1120,7 +1120,7 @@ const AN = (() => {
   // ── Histórico importado do sistema anterior (tabela historico_agendamento) ──
   // Antes desta data o dashboard usa o HISTÓRICO; a partir dela, os atendimentos do sistema novo.
   // (assim o mesmo atendimento não conta duas vezes). Mude quando o sistema novo virar a fonte oficial.
-  const HIST_CORTE = "2026-12-01";
+  let HIST_CORTE = "2026-12-01", corteOk = false; // corte = dia seguinte ao último dia do histórico importado
   let periodo = null;      // {ini, fim, pIni, pFim} (p = período anterior, para comparar)
   const st = { limCli: 25, limProf: 10, limServ: 10 };
 
@@ -1168,16 +1168,17 @@ const AN = (() => {
 
   // busca paginada (o Supabase devolve no máximo 1000 por vez)
   async function buscarTudo(q) {
-    const out = []; let de = 0; const passo = 1000;
-    for (;;) {
-      const { data, error } = await q().range(de, de + passo - 1);
-      if (error) throw error;
-      out.push(...(data || []));
-      if (!data || data.length < passo) break;
-      de += passo;
+    // busca em lotes de 1000, 6 lotes em paralelo (o histórico tem ~40 mil linhas)
+    const out = [], passo = 1000, par = 6;
+    for (let de = 0; ; de += passo * par) {
+      const res = await Promise.all(Array.from({ length: par }, (_, k) => q().range(de + k * passo, de + (k + 1) * passo - 1)));
+      let fim = false;
+      for (const { data, error } of res) { if (error) throw error; out.push(...(data || [])); if (!data || data.length < passo) { fim = true; break; } }
+      if (fim) break;
     }
     return out;
   }
+
 
   async function carregarListas() {
     const [f, s] = await Promise.all([
@@ -1189,10 +1190,17 @@ const AN = (() => {
     servs = (s.data || []).map(x => ({ id: x.id, nome: [x.grupo, x.tempo ? x.tempo + "min" : null, x.subgrupo].filter(Boolean).join(" "), valor: Number(x.valor || 0), comissao: Number(x.comissao || 0) }));
   }
 
+  let seqCarga = 0;
   async function carregar() {
+    const minhaCarga = ++seqCarga; // se o filtro mudar no meio, só a última carga desenha
     periodo = calcPeriodo();
+    { const av = document.getElementById("avisoHist"); if (av) av.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Carregando…'; }
     document.getElementById("fDatas").classList.toggle("on", document.getElementById("fPer").value === "custom");
     if (!profs.length && !servs.length) await carregarListas();
+    if (!corteOk) { corteOk = true;
+      try { const { data: u } = await client.from("historico_agendamento").select("data").order("data", { ascending: false }).limit(1);
+        if (u && u[0]) { const d = new Date(u[0].data + "T12:00:00"); d.setDate(d.getDate() + 1); HIST_CORTE = iso(d); } } catch (e) {}
+      botaoImportar(); }
     if (demo) { gerarDemo(); marcarRetornos(); preencherSelects(); render(); return; }
 
     // intervalo buscado: período + período anterior + 12 meses para a evolução
@@ -1208,6 +1216,7 @@ const AN = (() => {
         q = q.gte("data", de && de > HIST_CORTE ? de : HIST_CORTE); if (ate) q = q.lte("data", ate);
         return q;
       });
+      if (minhaCarga !== seqCarga) return; // outra carga começou: não mexe nos dados
       atds = rows.map(a => ({
         id: a.id, data: a.data, hora: (a.hora_inicio || "").slice(0, 5), status: a.status,
         dur: (a.hora_inicio && a.hora_fim) ? Math.max(0, (parseInt(a.hora_fim) * 60 + parseInt(a.hora_fim.slice(3, 5))) - (parseInt(a.hora_inicio) * 60 + parseInt(a.hora_inicio.slice(3, 5)))) : (a.servico?.tempo || 60),
@@ -1232,6 +1241,7 @@ const AN = (() => {
             const pid = h.terapeuta_cpf || ("h:" + normH(h.profissional));
             if (!h.terapeuta_cpf && !profs.some(p => p.cpf === pid)) { profs.push({ cpf: pid, nome: (h.profissional || "—").trim(), ativo: false, hist: true }); nomesTodos[pid] = (h.profissional || "—").trim(); }
           });
+      if (minhaCarga !== seqCarga) return; // outra carga começou: não mexe nos dados
           atds = hr.map(h => {
             const hi = (h.hora_inicio || "").slice(0, 5), hf = (h.hora_fim || "").slice(0, 5);
             const mins = t => parseInt(t) * 60 + parseInt(t.slice(3, 5));
@@ -1268,6 +1278,7 @@ const AN = (() => {
       folhaFix = (fq.data || []).map(f => ({ data: f.periodo_inicio, valor: Number(f.salario_base || 0) + Number(f.acrescimos || 0) }))
         .filter(f => f.valor && (!de || f.data >= de) && (!ate || f.data <= ate));
     } catch (e) { console.error(e); atds = []; despesas = []; folhaFix = []; }
+    if (minhaCarga !== seqCarga) return;
     marcarRetornos(); preencherSelects(); render();
   }
 
@@ -1925,6 +1936,58 @@ const AN = (() => {
     renderCatFotos();
     if (rolar) document.getElementById("catFotosCard").scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  // ══ IMPORTAR RELATÓRIO DO MINHAAGENDA (só admin) — troca todo o histórico pelo arquivo ══
+  async function botaoImportar() {
+    try { const { data: adm } = await client.rpc("eh_admin"); if (!adm) return; } catch (e) { return; }
+    if (document.getElementById("btnImpHist")) return;
+    const b = document.createElement("button");
+    b.id = "btnImpHist"; b.type = "button";
+    b.style.cssText = "border:1px solid #e5e7eb;background:#fff;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;color:#374151;cursor:pointer;align-self:center;margin-left:8px;white-space:nowrap";
+    b.innerHTML = '<i class="fa fa-file-arrow-up"></i> Importar relatório';
+    b.title = "Sobe o relatório de agendamentos do MinhaAgenda (.xlsx) e troca todo o histórico";
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".xlsx,.xls,.csv"; inp.style.display = "none";
+    b.onclick = () => inp.click();
+    inp.onchange = () => { const f = inp.files[0]; inp.value = ""; if (f) importarRelatorio(f, b); };
+    const box = document.getElementById("anFiltros"); box.appendChild(b); box.appendChild(inp);
+  }
+  async function carregarXLSX() {
+    if (window.XLSX) return;
+    await new Promise((ok, erro) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; sc.onload = ok; sc.onerror = erro; document.head.appendChild(sc); });
+  }
+  async function importarRelatorio(arq, btn) {
+    const txt0 = btn.innerHTML, st = t => btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> ' + t;
+    try {
+      st("Lendo arquivo…"); await carregarXLSX();
+      const wb = XLSX.read(await arq.arrayBuffer(), { type: "array", cellDates: true });
+      const linhas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: null, raw: true });
+      const pega = (r, ...ks) => { for (const k of Object.keys(r)) { const n = k.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); if (ks.some(x => n.startsWith(x))) return r[k]; } return null; };
+      const data = v => { if (v instanceof Date) return iso(v); const m = String(v || "").match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + "-" + m[2] + "-" + m[1] : null; };
+      const num = v => { if (v == null || v === "") return null; if (typeof v === "number") return v; const t = String(v).replace(/[^\d,.-]/g, ""); if (!t) return null; const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t); return isNaN(n) ? null : n; };
+      const txt = v => { if (v == null) return null; const t = String(v).trim(); return t || null; };
+      const vistos = new Set(), out = [];
+      linhas.forEach(r => {
+        const d = data(pega(r, "data")), h = String(pega(r, "horario") || "").match(/(\d{1,2}:\d{2})\D+(\d{1,2}:\d{2})/);
+        if (!d) return;
+        const o = { profissional: txt(pega(r, "profissional")), data: d, hora_inicio: h ? h[1] : null, hora_fim: h ? (h[2] === "24:00" ? "23:59" : h[2]) : null,
+          cliente: txt(pega(r, "cliente")), servico: txt(pega(r, "servico")), preco: num(pega(r, "preco", "valor")), situacao: txt(pega(r, "situacao")), observacao: txt(pega(r, "observacao")) };
+        const k = JSON.stringify(o); if (vistos.has(k)) return; vistos.add(k); out.push(o);
+      });
+      if (!out.length) throw new Error("Não achei linhas com data no arquivo. Confira se é o relatório de agendamentos.");
+      const ds = out.map(o => o.data).sort();
+      btn.innerHTML = txt0;
+      if (!confirm(`Importar ${out.length.toLocaleString("pt-BR")} agendamentos (${dm(ds[0])}/${ds[0].slice(0, 4)} a ${dm(ds[ds.length - 1])}/${ds[ds.length - 1].slice(0, 4)})?\n\nIsso TROCA todo o histórico atual pelo conteúdo deste arquivo.`)) return;
+      const L = 2000, origem = "relatorio_" + iso(new Date());
+      for (let i = 0; i < out.length; i += L) {
+        st(`Importando ${Math.min(i + L, out.length).toLocaleString("pt-BR")} de ${out.length.toLocaleString("pt-BR")}…`);
+        const { error } = await client.rpc("historico_importar", { p_linhas: out.slice(i, i + L), p_limpar: i === 0, p_origem: origem });
+        if (error) throw new Error(error.message + (i ? " (a importação parou no meio: rode de novo com o mesmo arquivo)" : ""));
+      }
+      btn.innerHTML = txt0;
+      alert(`Histórico importado: ${out.length.toLocaleString("pt-BR")} agendamentos.`);
+      corteOk = false; profs = []; servs = []; carregar();
+    } catch (e) { btn.innerHTML = txt0; alert("Erro ao importar: " + (e.message || e)); }
+  }
+
   async function renderAntesDepois() {
     const box = document.getElementById("catAd"), h = (cat.dados.destaques || []).find(x => String(x.id) === cat.adSel);
     if (!h) { box.innerHTML = '<div style="color:#9ca3af;font-size:13px;padding:14px 0;text-align:center">Quando uma modelo entrar no destaque, a comparação aparece aqui.</div>'; return; }

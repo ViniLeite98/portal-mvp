@@ -2362,8 +2362,23 @@ function abrirDetalhe(id){
     acoes.push(`<button class="btn btn-red" onclick="fecharModal('modalDet');abrirCancel('${a.id}')"><i class="fa fa-ban"></i> Cancelar</button>`);
     acoes.push(`<button class="btn btn-purple" onclick="fecharModal('modalDet');abrirFaturar('${a.id}')"><i class="fa fa-money-bill-wave"></i> Faturar</button>`);
   }
+  if(a.status!=="Faturado")
+    acoes.push(`<button class="btn" style="background:#fff;color:#dc2626;border:1px solid #fecaca" onclick="excluirAg('${a.id}')"><i class="fa fa-trash"></i> Excluir</button>`);
   document.getElementById("detAcoes").innerHTML=acoes.join("");
   document.getElementById("modalDet").classList.add("open");
+}
+
+// Exclui o agendamento (vai para a Lixeira). Faturado não pode: precisa estornar no caixa primeiro.
+async function excluirAg(id){
+  const a=agendamentos.find(x=>x.id===id);if(!a)return;
+  if(a.status==="Faturado"){alert("Atendimento faturado não pode ser excluído.");return;}
+  const nome=a.cliente?.nome||"cliente";
+  let msg=`Excluir o agendamento de ${nome} (${fmtD(a.data)} ${fmtH(a.hora_inicio)})?\n\nUse para agendamentos lançados por engano. Ele vai para a Lixeira.`;
+  if((a.sinal_valor||0)>0) msg+=`\n\nAtenção: tem sinal de ${fmtM(a.sinal_valor)} lançado no caixa, que continua lá.`;
+  if(!confirm(msg))return;
+  const {error}=await client.from("atendimento").delete().eq("id",id);
+  if(error){alert("Erro ao excluir: "+error.message);return;}
+  fecharModal("modalDet");carregar();
 }
 
 // Visão da terapeuta: só horário, serviço e cliente — sem valores e sem botões de ação

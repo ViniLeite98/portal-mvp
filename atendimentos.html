@@ -1529,11 +1529,34 @@ function renderAgenda() {
 
   grid.appendChild(terCols);
 
-  setTimeout(() => {
-    const wrap = document.getElementById("viewAgenda");
-    wrap.scrollTop = 0;
-  }, 50);
+  setTimeout(() => rolarAgendaAgora(false), 50);
 }
+
+// Hoje: a agenda sobe sozinha conforme o dia passa (deixa ~30 min antes de agora no topo).
+// Se a pessoa rolou na mão, respeita até trocar de dia.
+let agScroll = { dia: null, auto: null };
+function rolarAgendaAgora(soSeAuto) {
+  const wrap = document.getElementById("viewAgenda"); if (!wrap) return;
+  const mudouDia = agScroll.dia !== dataSel;
+  const mexeuNaMao = !mudouDia && agScroll.auto !== null && Math.abs(wrap.scrollTop - agScroll.auto) > 4;
+  if (soSeAuto && (mudouDia || mexeuNaMao)) return;
+  if (!mudouDia && mexeuNaMao) return;
+  agScroll.dia = dataSel;
+  let alvo = 0;
+  if (dataSel === hoje()) {
+    const body = wrap.querySelector(".ter-body");
+    if (body) {
+      const d = new Date(), min = d.getHours() * 60 + d.getMinutes() - 30;
+      const y = Math.max(0, ((min - HORA_INI * 60) / 30) * SLOT_H);
+      const cab = body.previousElementSibling ? body.previousElementSibling.offsetHeight : 0;
+      const topoBody = body.getBoundingClientRect().top - wrap.getBoundingClientRect().top + wrap.scrollTop;
+      alvo = Math.max(0, Math.round(topoBody + y - cab));
+    }
+  }
+  wrap.scrollTop = alvo;
+  agScroll.auto = wrap.scrollTop;
+}
+setInterval(() => { if (viewAtual === "agenda") rolarAgendaAgora(true); }, 5 * 60 * 1000);
 
 // ── CARREGAR ──
 async function carregar() {

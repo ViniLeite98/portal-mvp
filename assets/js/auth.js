@@ -122,6 +122,15 @@ function authModoTerapeuta() {
   else aplicar();
 }
 
+// Cadastro feito pela tela de login: enquanto está Pendente, a pessoa só vê a tela de completar os dados
+// (sem menu e sem atendimentos). O banco devolve a ficha só para quem está pendente.
+function authPendente() {
+  client.rpc("cadastro_meu").then(function(r) {
+    if (r && r.data) location.replace("cadastro.html");
+    else authAguardando();
+  }, authAguardando);
+}
+
 function authAguardando() {
   document.body.innerHTML =
     '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f5f7fb;font-family:Segoe UI,sans-serif">' +
@@ -250,7 +259,7 @@ function authCarregarPerfil(session) {
               }
 
               // cadastro ainda não aprovado (Pendente) ou ficha não encontrada
-              if (!ter || ter.status !== "Ativo") { authAguardando(); return; }
+              if (!ter || ter.status !== "Ativo") { authPendente(); return; }
 
               window.usuarioLogado = {
                 id:    session.user.id,

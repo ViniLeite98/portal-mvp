@@ -1296,17 +1296,16 @@ async function salvar(){
 }
 
 async function excluir(cpf){
-  // Quem já tem atendimento/financeiro não pode ser excluído (o histórico depende do cadastro): oferece inativar
+  // Quem já tem atendimento/financeiro não pode ser excluído (o banco bloqueia): oferece inativar
   const vinculos=await Promise.all([
     client.from("atendimento").select("*",{count:"exact",head:true}).or("terapeuta1_cpf.eq."+cpf+",terapeuta2_cpf.eq."+cpf),
-    client.from("historico_agendamento").select("*",{count:"exact",head:true}).eq("terapeuta_cpf",cpf),
     client.from("fluxo_caixa").select("*",{count:"exact",head:true}).or("terapeuta_cpf.eq."+cpf+",operador_cpf.eq."+cpf),
     client.from("fechamentos_caixa").select("*",{count:"exact",head:true}).eq("operador_cpf",cpf),
     client.from("estoque_movimentacao").select("*",{count:"exact",head:true}).eq("terapeuta_cpf",cpf)
   ]);
   if(vinculos.some(v=>v.error)){alert("Não consegui verificar os vínculos deste cadastro. Nada foi excluído. Tente de novo.");return;}
   if(vinculos.some(v=>v.count>0)){
-    if(!confirm("Este cadastro tem atendimentos ou lançamentos no histórico e não pode ser excluído.\n\nDeseja INATIVAR? A pessoa perde o acesso e o histórico é mantido."))return;
+    if(!confirm("Este cadastro tem atendimentos ou lançamentos no sistema e não pode ser excluído.\n\nDeseja INATIVAR? A pessoa perde o acesso e o histórico é mantido."))return;
     const {error:errInat}=await client.from("funcionario").update({status:"Inativo",data_inativacao:new Date().toLocaleDateString("sv-SE")}).eq("cpf",cpf);
     if(errInat){alert("Erro ao inativar: "+errInat.message);return;}
     carregar();return;

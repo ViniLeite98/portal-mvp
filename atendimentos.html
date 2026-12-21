@@ -1123,6 +1123,7 @@ function irHoje() {
 // Terapeuta: tira as ferramentas de gestão, mostra só Total/Finalizados/Aguardando
 // e sobe os totais para cima da semana.
 // terapeuta só consulta a agenda: não edita, confirma, remarca, cancela nem fatura
+function ehGestao(){ const u=window.usuarioLogado; return !!u && (u.role==="admin" || u.role==="apoio"); }
 function ehTerapeuta(){ return document.body.classList.contains("visao-terapeuta"); }
 
 function ativarVisaoTerapeuta(){
@@ -1627,10 +1628,14 @@ async function carregar() {
     ajustesDia = aj || [];
   } catch(_) { ajustesDia = []; }
 
-  const{data,error}=await client.from("atendimento")
+  let qAt=client.from("atendimento")
     .select("*,cliente:cliente_id(id,nome,telefone_1),servico:servico_id(id,grupo,subgrupo,valor,comissao,tempo)")
-    .eq("data",dataSel)
-    .order("hora_inicio");
+    .eq("data",dataSel);
+  if(!ehGestao()){
+    const meuCpf=(window.usuarioLogado&&window.usuarioLogado.cpf)||"0";
+    qAt=qAt.or("terapeuta1_cpf.eq."+meuCpf+",terapeuta2_cpf.eq."+meuCpf);
+  }
+  const{data,error}=await qAt.order("hora_inicio");
   if(error){console.error(error);return;}
   agendamentos=data||[];
   alteracoesDia=[];
@@ -2206,14 +2211,10 @@ async function carregarDados(){
   todosTerapeutas=ters||[];
   carregarFotosTer(todosTerapeutas.map(t=>t.cpf));
   const u = window.usuarioLogado;
-  // se o usuário logado é terapeuta, mostra só a coluna dela
-  if(u && u.cpf) {
-    const {data:funcLogado} = await client.from("funcionario")
-      .select("cargo").eq("cpf", u.cpf).single();
-    if(funcLogado && ["Terapeuta Feminina","Terapeuta Masculino"].includes(funcLogado.cargo)) {
-      todosTerapeutas = todosTerapeutas.filter(t => t.cpf === u.cpf);
-      ativarVisaoTerapeuta();
-    }
+  // só admin e apoio veem todo mundo; qualquer outro perfil (mesmo sem cargo) vê só o que é dele
+  if(!ehGestao()) {
+    todosTerapeutas = todosTerapeutas.filter(t => u && u.cpf && t.cpf === u.cpf);
+    ativarVisaoTerapeuta();
   }
   aplicarColunasConfig();
   colunasConfig = todosTerapeutas.map(t => { const saved = carregarColunasConfig(); const s = saved ? saved.find(x => x.cpf === t.cpf) : null; return { cpf: t.cpf, nome: t.nome_profissional, visivel: s ? s.visivel : true }; });
@@ -3119,7 +3120,7 @@ document.addEventListener("DOMContentLoaded",async()=>{
   const qs=new URLSearchParams(location.search);
   posicionarNaData(qs.get("data"));
   renderDiasSemana();
-  await new Promise(res => getUser(res));
+  await new Promise(res => getUser(res,150)); // espera o login por até 15s
   await carregarDados();
   await carregar();
   try{ ligarAoVivo(); }catch(e){ console.warn("Ao vivo:",e); }

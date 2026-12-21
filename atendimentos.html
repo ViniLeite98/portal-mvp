@@ -1753,8 +1753,7 @@ function abrirPedidoAlt(id){
   altAtendId = id;
   document.getElementById("altAtual").textContent = a.servico ? nomeServico(a.servico) : "—";
   const sel = document.getElementById("altServ");
-  sel.innerHTML = '<option value="">Selecione o novo serviço</option>' + dadosServicos
-    .filter(s=>s.id!==a.servico_id).map(s=>`<option value="${s.id}">${escH(nomeServico(s))}</option>`).join("");
+  sel.innerHTML = '<option value="">Selecione o novo serviço</option>' + opcoesServico(dadosServicos.filter(s=>s.id!==a.servico_id), s=>escH(nomeServico(s)));
   document.getElementById("altObs").value = "";
   const b=document.getElementById("btnAltEnviar"); b.disabled=false; b.innerHTML='<i class="fa fa-paper-plane"></i> Enviar para a recepção';
   document.getElementById("modalAlt").classList.add("open");
@@ -1971,6 +1970,14 @@ function renderLista() {
 function nomeServico(s) {
   if(!s) return "—";
   return [s.grupo, s.tempo ? s.tempo+"min" : null, s.subgrupo].filter(Boolean).join(" ");
+}
+
+// lista de serviços para os <select>: "Mais usados" (prioridade definida em Serviços) e depois o resto por nome
+function opcoesServico(lista, texto = nomeServico){
+  const op = s => `<option value="${s.id}">${texto(s)}</option>`;
+  const top = lista.filter(s => s.prioridade != null), resto = lista.filter(s => s.prioridade == null);
+  if(!top.length) return resto.map(op).join("");
+  return `<optgroup label="Mais usados">${top.map(op).join("")}</optgroup>` + (resto.length ? `<optgroup label="Outros serviços">${resto.map(op).join("")}</optgroup>` : "");
 }
 
 function precisaDoisTerapeutas(s) {
@@ -2201,8 +2208,8 @@ async function carregarDados(){
   const{data:gruposP}=await client.from("parametros").select("valor,cor").eq("tipo","grupos_servico").eq("ativo",true);
   corGrupos={}; (gruposP||[]).forEach(g=>{ if(g.cor && !corGrupos[g.valor]) corGrupos[g.valor]=g.cor; });
   const{data:servs}=await client.from("servico").select("*").eq("status","ativo").order("grupo");
-  dadosServicos=servs||[];dadosServicos.forEach(s=>servicosMap[s.id]=s);
-  document.getElementById("fServ").innerHTML='<option value="">Todos</option>'+dadosServicos.map(s=>`<option value="${s.id}">${nomeServico(s)}</option>`).join("");
+  dadosServicos=(servs||[]).sort((a,b)=>(a.prioridade??1e6)-(b.prioridade??1e6)||(a.grupo||"").localeCompare(b.grupo||"","pt-BR")||(a.subgrupo||"").localeCompare(b.subgrupo||"","pt-BR")||(a.tempo||999)-(b.tempo||999));dadosServicos.forEach(s=>servicosMap[s.id]=s);
+  document.getElementById("fServ").innerHTML='<option value="">Todos</option>'+opcoesServico(dadosServicos);
 
   const{data:ters}=await client.from("funcionario")
     .select("cpf,nome_profissional,tem_folga,dia_folga,hora_entrada,hora_saida,cargo")
@@ -2247,7 +2254,7 @@ function addServAg(){
   const row=document.createElement("div");row.className="serv-row";
   const sel=document.createElement("select");
   sel.innerHTML="<option value=''>Selecionar serviço</option>";
-  dadosServicos.forEach(s=>sel.innerHTML+=`<option value="${s.id}">${nomeServico(s)}</option>`);
+  sel.innerHTML+=opcoesServico(dadosServicos);
   const lv=document.createElement("span");lv.className="lbl";lv.textContent="R$";
   const iv=document.createElement("input");iv.type="number";iv.placeholder="Valor";iv.step="0.01";iv.addEventListener("input",calcAgRes);
   const ld=document.createElement("span");ld.className="lbl";ld.textContent="Desc";

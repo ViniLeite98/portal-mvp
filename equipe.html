@@ -1296,11 +1296,27 @@ async function salvar(){
 }
 
 async function excluir(cpf){
+  // Quem já tem atendimento/financeiro não pode ser excluído (o histórico depende do cadastro): oferece inativar
+  const vinculos=await Promise.all([
+    client.from("atendimento").select("*",{count:"exact",head:true}).or("terapeuta1_cpf.eq."+cpf+",terapeuta2_cpf.eq."+cpf),
+    client.from("historico_agendamento").select("*",{count:"exact",head:true}).eq("terapeuta_cpf",cpf),
+    client.from("fluxo_caixa").select("*",{count:"exact",head:true}).or("terapeuta_cpf.eq."+cpf+",operador_cpf.eq."+cpf),
+    client.from("fechamentos_caixa").select("*",{count:"exact",head:true}).eq("operador_cpf",cpf),
+    client.from("estoque_movimentacao").select("*",{count:"exact",head:true}).eq("terapeuta_cpf",cpf)
+  ]);
+  if(vinculos.some(v=>v.error)){alert("Não consegui verificar os vínculos deste cadastro. Nada foi excluído. Tente de novo.");return;}
+  if(vinculos.some(v=>v.count>0)){
+    if(!confirm("Este cadastro tem atendimentos ou lançamentos no histórico e não pode ser excluído.\n\nDeseja INATIVAR? A pessoa perde o acesso e o histórico é mantido."))return;
+    const {error:errInat}=await client.from("funcionario").update({status:"Inativo",data_inativacao:new Date().toLocaleDateString("sv-SE")}).eq("cpf",cpf);
+    if(errInat){alert("Erro ao inativar: "+errInat.message);return;}
+    carregar();return;
+  }
   if(!confirm("Excluir este registro e todos os documentos vinculados?"))return;
   const {data:docs}=await client.from("documentos").select("id").eq("equipe_id",cpf);
   if(docs&&docs.length>0){ await client.from("documentos").delete().eq("equipe_id",cpf); }
   await client.from("funcionario_solicitacao").delete().eq("terapeuta_cpf",cpf);
   await client.from("funcionario_horario").delete().eq("terapeuta_cpf",cpf);
+  await client.from("funcionario_certificacao").delete().eq("cpf_terapeuta",cpf);
   const {error}=await client.from("funcionario").delete().eq("cpf",cpf);
   if(error){alert("Erro ao excluir: "+error.message);return;}
   carregar();

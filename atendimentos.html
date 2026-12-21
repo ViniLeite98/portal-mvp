@@ -426,6 +426,7 @@ body.visao-terapeuta .kpi-cell:nth-child(n+6),
 body.visao-terapeuta .ag-acoes-l,
 body.visao-terapeuta .ag-valor-l{display:none !important;}
 body.visao-terapeuta .kpi-cell{flex:1 1 0 !important;min-width:0 !important;}
+body.visao-terapeuta #agendaLegenda{display:none !important;} /* barra do "Ver colunas largas": ela só tem a própria coluna */
 @media (max-width: 768px){
   /* a barra do topo fica vazia (o "+" é flutuante): some, e os totais sobem */
   body.visao-terapeuta .topbar{height:0;min-height:0;padding:0;border:none;overflow:visible;}
@@ -1419,7 +1420,7 @@ function renderAgenda() {
   ).filter(t => !(horariosMap[t.cpf]||{}).ausente || (agPorTer[t.cpf]||[]).some(a => a.status!=="Cancelado" && a.status!=="Remarcado"));
 
   // "Todas na tela": divide a largura disponível entre todas as colunas (sem rolar para o lado)
-  const encaixe = lerEncaixe();
+  const encaixe = ehTerapeuta() || lerEncaixe(); // terapeuta: sempre ajustado à tela, mesmo se o aparelho guardou "colunas largas"
   const btnE = document.getElementById("btnEncaixar");
   if(btnE){ btnE.classList.toggle("on", false); btnE.querySelector("span").textContent = encaixe ? "Ver colunas largas" : "Ver todas na tela"; }
   if(encaixe && tersVisiveis.length){

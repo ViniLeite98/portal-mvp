@@ -81,6 +81,8 @@ input[readonly]{background:#f3f4f6;color:#6b7280;cursor:not-allowed;}
 .span2{grid-column:span 2;}
 .span3{grid-column:span 3;}
 .progress-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;cursor:default;}
+#observacao_contato{width:100%;box-sizing:border-box;padding:11px 13px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;font-size:14px;line-height:1.5;color:#111827;resize:vertical;}
+@media (max-width:768px){#observacao_contato{font-size:16px;}}
 .nome-pct{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;}
 .pct-tag{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;flex-shrink:0;cursor:help;margin-right:24px;}
 @media (max-width:768px){.pct-tag{margin-right:0;}}
@@ -317,7 +319,7 @@ body.cadastro-proprio .content > :not(#modal){display:none !important;}
 body.cadastro-proprio #modal{position:static;display:block !important;background:none;padding:0;overflow:visible;z-index:auto;}
 body.cadastro-proprio .content{min-width:0;}
 /* horários: quem define é admin/apoio, no primeiro dia */
-body.cadastro-proprio #tabHorariosBtn{display:none !important;}
+body.cadastro-proprio #tabHorariosBtn,body.cadastro-proprio #campoIdadeCatalogo{display:none !important;}
 /* terapeuta não troca o próprio CPF: some o aviso e o "Editar mesmo assim" */
 body.cadastro-proprio #cpf_aviso{display:none !important;}
 body.cadastro-proprio #modal .modal-content{width:100%;max-width:1060px;margin:0 auto;box-shadow:0 1px 4px rgba(0,0,0,.06);}
@@ -487,6 +489,9 @@ body.cadastro-proprio #modal .modal-content{width:100%;max-width:1060px;margin:0
           </div>
           <div class="field"><label>RG</label><input id="rg"></div>
           <div class="field"><label>Data de Nascimento</label><input type="date" id="nascimento"></div>
+          <div class="field" id="campoIdadeCatalogo"><label for="idade_catalogo">Idade fictícia (Catálogo)</label>
+            <input type="number" id="idade_catalogo" placeholder="Ex: 25" min="18" max="99" step="1" inputmode="numeric">
+            <small style="margin-top:4px;font-size:11px;color:#6b7280">É a idade que o cliente vê. Mínimo 18.</small></div>
           <div class="field"><label>Email *</label><input id="email" type="email"></div>
           <div class="field">
             <label>Tipo Sanguíneo</label>
@@ -517,6 +522,7 @@ body.cadastro-proprio #modal .modal-content{width:100%;max-width:1060px;margin:0
         <div class="grid-2">
           <div class="field"><label>Telefone *</label><input id="telefone" placeholder="(11) 99999-9999"></div>
           <div class="field"><label>Contato de Emergência</label><input id="telefone_emergencia" placeholder="(11) 99999-9999"></div>
+          <div class="field" style="grid-column:1/-1"><label for="observacao_contato">Observação</label><textarea id="observacao_contato" rows="3" maxlength="500" placeholder="Ex.: contato de emergência é a mãe, Maria. Ligar só à noite."></textarea></div>
         </div>
       </div>
 
@@ -738,7 +744,7 @@ var filaFotos = [], filaFotoCounter = 0;
 const CARGOS_FIXOS = ["Gerente","Atendente","Recepcionista","Faxineira","Analista"];
 const campos = [
   "nome_completo","nome_profissional","cpf","rg","nascimento","email",
-  "tipo_sanguineo","telefone","telefone_emergencia","cep","rua","numero",
+  "tipo_sanguineo","telefone","telefone_emergencia","observacao_contato","cep","rua","numero",
   "complemento","bairro","cidade","uf",
   "pix_tipo","pix_chave","pix_favorecido",
   "banco","banco_agencia","banco_conta","banco_tipo",
@@ -846,6 +852,7 @@ function getPayload(){
     const el=document.getElementById(c);
     if(!el)return;
     if(c==="salario_base"){const v=parseFloat(el.value);obj[c]=(!isNaN(v)&&el.value!="")?v:null;}
+    else if(c==="observacao_contato"){obj[c]=el.value.trim()||null;} // pode ser apagada
     else{if(el.value!=="")obj[c]=el.value;}
   });
   return obj;
@@ -1154,7 +1161,43 @@ function renderTabela(){
   addBtn('<i class="fa fa-chevron-right"></i>', paginaAtual+1, false, paginaAtual===totalPags);
 }
 
+// ── Idade fictícia: é a mesma "Idade" da administração do Catálogo (tabela catalogo_perfil) ──
+let idadeCatCarregada="";   // valor que veio do banco; null = não carregou, então não grava por cima
+function definirIdadeCat(v){
+  idadeCatCarregada=v;const el=document.getElementById("idade_catalogo");
+  el.value=v||"";el.disabled=v===null;
+}
+async function carregarIdadeCat(cpf){
+  definirIdadeCat(null);
+  if(!ehGestorFotos())return;
+  const {data,error}=await client.from("catalogo_perfil").select("idade").eq("cpf",cpf).limit(1);
+  if(cpf!==cpfAtual||error){if(error)console.error(error);return;}
+  definirIdadeCat(data&&data[0]&&data[0].idade?String(data[0].idade):"");
+}
+// devolve o texto do erro, ou "" se está tudo certo
+function erroIdadeCat(){
+  const el=document.getElementById("idade_catalogo"),v=el.value.trim();
+  if(idadeCatCarregada===null||(!v&&!el.validity.badInput))return "";
+  if(!/^\d{2}$/.test(v)||Number(v)<18)return "A idade fictícia precisa ser um número de 18 a 99.";
+  const nasc=document.getElementById("nascimento").value;
+  if(!nasc)return "Preencha a data de nascimento antes de colocar a idade fictícia.";
+  const h=new Date();h.setFullYear(h.getFullYear()-18);
+  if(nasc>h.toLocaleDateString("sv-SE"))return "Pela data de nascimento, a pessoa tem menos de 18 anos. Confira a data: não dá para colocar idade fictícia.";
+  return "";
+}
+async function salvarIdadeCat(cpf){
+  const v=document.getElementById("idade_catalogo").value.trim();
+  if(idadeCatCarregada===null||v===idadeCatCarregada)return;
+  const idade=v?Number(v):null;
+  const {data,error:e1}=await client.from("catalogo_perfil").select("cpf").eq("cpf",cpf).limit(1);
+  const {error}=e1?{error:e1}:data&&data.length
+    ? await client.from("catalogo_perfil").update({idade,atualizado_em:new Date().toISOString()}).eq("cpf",cpf)
+    : await client.from("catalogo_perfil").insert({cpf,idade,ordem:9999}); // 9999 = fim da fila, não muda a ordem do Catálogo
+  if(error)alert("O cadastro foi salvo, mas a idade fictícia não: "+error.message);
+}
+
 function resetModal(){
+  definirIdadeCat("");
   campos.forEach(c=>{const el=document.getElementById(c);if(el)el.value="";});
   document.getElementById("hora_entrada").value="09:00";
   document.getElementById("hora_saida").value="18:00";
@@ -1204,7 +1247,7 @@ async function editar(cpf){
   cpfAtual=cpf;tiposDocAtual=[];cpfEdicaoHabilitada=false;
   const {data,error}=await client.from("funcionario").select("*").eq("cpf",cpf).single();
   if(error){console.error(error);return;}
-  resetModal();setForm(data);bloquearCPF();
+  resetModal();setForm(data);bloquearCPF();carregarIdadeCat(cpf);
   document.getElementById("modalTitulo").textContent=data.nome_profissional||"Editar Cadastro";
   document.getElementById("tabDocsBtn").style.display="";
   document.getElementById("tabFotosBtn").style.display="";
@@ -1244,6 +1287,8 @@ async function editar(cpf){
 
 async function salvar(){
   const u=window.usuarioLogado;const payload=getPayload();
+  const erroIdade=ehGestorFotos()?erroIdadeCat():"";
+  if(erroIdade){alert(erroIdade);return;}
   if(!payload.nome_completo||!payload.nome_profissional||!payload.email){alert("Preencha os campos obrigatórios: Nome Completo, Nome Profissional e Email.");return;}
   if(!cpfAtual){
     if(!payload.cpf){alert("CPF é obrigatório.");return;}
@@ -1301,6 +1346,7 @@ async function salvar(){
     const {error}=await client.from("funcionario").update(updatePayload).eq("cpf",cpfAtual);
     if(error){alert("Erro ao salvar: "+error.message);return;}
   }
+  if(ehGestorFotos())await salvarIdadeCat(cpfAtual);
   const cpfParaVincular=cpfAtual;
   const isAdminU=u&&u.role==="admin";
   const roleManual=isAdminU&&!document.getElementById("role_usuario")?.disabled?(document.getElementById("role_usuario")?.value||null):null;

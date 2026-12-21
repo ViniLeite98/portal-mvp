@@ -295,6 +295,10 @@ input:focus,select:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px 
       </div>
       <div class="field"><label>Valor (R$)</label><input id="valor" placeholder="0,00" inputmode="decimal"></div>
       <div class="field"><label>Comissão (R$)</label><input id="comissao" placeholder="0,00" inputmode="decimal"></div>
+      <div class="field span2"><label>Posição em "Mais usados"</label>
+        <input id="prioridade" type="number" min="1" step="1" inputmode="numeric" placeholder="Vazio = fica na lista normal">
+        <small style="display:block;margin-top:5px;font-size:12px;color:#6b7280">1 aparece primeiro ao criar um atendimento. Se a posição já tiver um serviço, ele desce uma.</small>
+      </div>
       <div class="field span2" id="histPrecoBox" style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:12px;display:none">
         <div style="font-size:12px;font-weight:600;color:#374151;margin-bottom:6px"><i class="fa fa-clock-rotate-left" style="color:#6366f1;margin-right:5px"></i>Histórico de preços</div>
         <div id="histPrecoLista" style="font-size:12px;color:#4b5563;max-height:160px;overflow-y:auto"></div>
@@ -544,7 +548,7 @@ function renderTabela(){
         ?`<span class="cor-chip"><span class="cor-swatch-sm" style="background:${cor}"></span><span style="color:#374151">${s.grupo}</span></span>`
         :`<span style="color:#f59e0b;font-size:12px;font-weight:600">⚠ ${s.grupo||"—"}</span>`;
       tbody.innerHTML+="<tr>"
-        +`<td><strong>${nomeS(s)}</strong></td>`
+        +`<td><strong>${nomeS(s)}</strong>${s.prioridade!=null?` <span title="Posição em Mais usados" style="font-size:12px;font-weight:700;color:#92400e;background:#fef3c7;border-radius:99px;padding:2px 8px;margin-left:6px;white-space:nowrap">${s.prioridade}º</span>`:""}</td>`
         +`<td>${corCell}</td>`
         +`<td style="text-align:center">${s.tempo?s.tempo+" min":"-"}</td>`
         +`<td style="text-align:center">R$ ${moeda(s.valor)}</td>`
@@ -584,7 +588,7 @@ function renderTabela(){
 }
 
 function resetModal(){
-  ["grupo","subgrupo","valor","comissao"].forEach(id=>{
+  ["grupo","subgrupo","valor","comissao","prioridade"].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value="";
   });
   document.getElementById("tempo").value="";
@@ -638,6 +642,7 @@ async function editar(id){
   document.getElementById("valor").value=s.valor?moeda(s.valor):"";
   document.getElementById("comissao").value=s.comissao?moeda(s.comissao):"";
   document.getElementById("status").value=s.status||"ativo";
+  document.getElementById("prioridade").value=s.prioridade??"";
   document.getElementById("grupo").dispatchEvent(new Event("change"));
   document.getElementById("modalTitulo").textContent=nomeS(s)||"Editar Serviço";
   carregarHistPreco(id);
@@ -654,6 +659,8 @@ async function salvar(){
     status:document.getElementById("status").value,
   };
   if(!payload.grupo){alert("Selecione o grupo do serviço.");return;}
+  const posTxt=document.getElementById("prioridade").value.trim(),pos=posTxt?Number(posTxt):null;
+  if((posTxt&&!(Number.isInteger(pos)&&pos>0))||document.getElementById("prioridade").validity.badInput){alert("A posição precisa ser um número inteiro: 1, 2, 3...");return;}
   if(idAtual){
     const ant=dados.find(d=>d.id===idAtual)||{};
     const mud=[];
@@ -661,10 +668,15 @@ async function salvar(){
     if(Number(ant.comissao||0)!==payload.comissao)mud.push(`Comissão: R$ ${moeda(ant.comissao)} → R$ ${moeda(payload.comissao)}`);
     if(mud.length&&!confirm("Confirmar alteração de preço?\n\n"+mud.join("\n")+"\n\nVale para os próximos agendamentos. Os atendimentos já feitos ou já agendados mantêm o valor antigo."))return;
   }
-  let error;
+  let error,novo;
+  const posAntes=idAtual?((dados.find(d=>d.id===idAtual)||{}).prioridade??null):null;
   if(idAtual){({error}=await client.from("servico").update(payload).eq("id",idAtual));}
-  else{({error}=await client.from("servico").insert(payload));}
+  else{({data:novo,error}=await client.from("servico").insert(payload).select("id").single());}
   if(error){alert("Erro ao salvar: "+error.message);return;}
+  if(pos!==posAntes){
+    const r=await client.rpc("servico_definir_prioridade",{p_id:idAtual||novo.id,p_pos:pos});
+    if(r.error)alert("O serviço foi salvo, mas a posição não: "+r.error.message);
+  }
   fecharModal();carregar();
 }
 

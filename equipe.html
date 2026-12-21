@@ -81,6 +81,9 @@ input[readonly]{background:#f3f4f6;color:#6b7280;cursor:not-allowed;}
 .span2{grid-column:span 2;}
 .span3{grid-column:span 3;}
 .progress-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;cursor:default;}
+.nome-pct{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;}
+.pct-tag{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;flex-shrink:0;cursor:help;margin-right:24px;}
+@media (max-width:768px){.pct-tag{margin-right:0;}}
 .progress-circle{width:42px;height:42px;transform:rotate(-90deg);}
 .progress-circle .bg{fill:none;stroke:#e5e7eb;stroke-width:4;}
 .progress-circle .fill{fill:none;stroke:#22c55e;stroke-width:4;stroke-linecap:round;transition:stroke-dashoffset .4s ease,stroke .3s;}
@@ -1062,10 +1065,11 @@ async function carregar(){
   carregarPendentes();
 
   const statusFiltro=document.getElementById("filtroStatus").value;
-  let query=client.from("funcionario").select("cpf,nome_profissional,status,cargo").order("nome_profissional");
+  let query=client.from("funcionario").select([...new Set(["cpf","nome_profissional","status","cargo",...TODOS_CAMPOS.map(c=>c.id).filter(id=>!id.endsWith("Badge"))])].join(",")).order("nome_profissional");
   if(statusFiltro)query=query.eq("status",statusFiltro);
   const {data,error}=await query;
   if(error){console.error(error);return;}
+  if(data&&data.length) await marcarDocs(data);
   todosRegistros = data || []; paginaAtual = 1; aplicarOrdemEFiltro(); checarBtnLimpar();
 }
 
@@ -1105,7 +1109,7 @@ function renderTabela(){
     const acoes = podeExcluir
       ? '<button onclick="editar(\''+t.cpf+'\')">Editar</button> <button class="excluir" onclick="excluir(\''+t.cpf+'\')">Excluir</button>'
       : '<button onclick="editar(\''+t.cpf+'\')">Ver / Editar</button>';
-    tbody.innerHTML += '<tr><td>'+(t.nome_profissional||"")+'</td><td>'+(t.cargo||"")+'</td><td>'+fmtCPFDisplay(t.cpf)+'</td><td>'+(t.status||"")+'</td><td>'+acoes+'</td></tr>';
+    tbody.innerHTML += '<tr><td><div class="nome-pct"><span>'+(t.nome_profissional||"")+'</span>'+etiquetaPct(t)+'</div></td><td>'+(t.cargo||"")+'</td><td>'+fmtCPFDisplay(t.cpf)+'</td><td>'+(t.status||"")+'</td><td>'+acoes+'</td></tr>';
   });
   const infoEl = document.getElementById("paginacaoInfo");
   if(total === 0) { infoEl.innerHTML = "Nenhum resultado encontrado."; }
@@ -1175,7 +1179,10 @@ function abrirNovo(){
   setTimeout(atualizarSetasAbas,50);
 }
 
-function fecharModal(){document.getElementById("modal").style.display="none";}
+function fecharModal(){
+  document.getElementById("modal").style.display="none";
+  if(cpfAtual&&todosRegistros.length) marcarDocs(todosRegistros).then(()=>renderTabela()); // documentos/fotos podem ter mudado
+}
 
 async function editar(cpf){
   cpfAtual=cpf;cpfEdicaoHabilitada=false;
@@ -1629,28 +1636,51 @@ function aoMudarStatus(select){
 }
 
 // "se" = o campo só conta quando a condição vale. Não contam: Complemento (opcional) e Regime (já vem preenchido).
-const valorCampo=id=>{const el=document.getElementById(id);return el&&el.value?el.value.trim():"";};
+const valorCampo=id=>{if(id==="docBadge"||id==="fotoBadge")return temBadge(id)?"1":"";const el=document.getElementById(id);return el&&el.value?el.value.trim():"";};
 const temBadge=id=>{const el=document.getElementById(id);return !!el&&el.style.display!=="none"&&parseInt(el.textContent)>0;};
 const CAMPOS_POR_ABA={
   pessoais:[{id:"nome_completo",label:"Nome Completo"},{id:"nome_profissional",label:"Nome Profissional"},{id:"cpf",label:"CPF"},{id:"rg",label:"RG"},{id:"nascimento",label:"Data de Nascimento"},{id:"email",label:"Email"},{id:"tipo_sanguineo",label:"Tipo Sanguíneo"},{id:"peso",label:"Peso"},{id:"altura",label:"Altura"},{id:"tamanho_pe",label:"Tamanho do pé"},{id:"cor_cabelo",label:"Cor do Cabelo"}],
   contatos:[{id:"telefone",label:"Telefone"},{id:"telefone_emergencia",label:"Contato de Emergência"}],
   endereco:[{id:"cep",label:"CEP"},{id:"rua",label:"Rua"},{id:"numero",label:"Número"},{id:"bairro",label:"Bairro"},{id:"cidade",label:"Cidade"},{id:"uf",label:"UF"}],
   pagamento:[{id:"pix_tipo",label:"Tipo PIX"},{id:"pix_chave",label:"Chave PIX"},{id:"pix_favorecido",label:"Favorecido PIX"},{id:"banco",label:"Banco"},{id:"banco_agencia",label:"Agência"},{id:"banco_conta",label:"Conta"},{id:"banco_tipo",label:"Tipo de Conta"}],
-  funcional:[{id:"cargo",label:"Cargo"},{id:"status",label:"Status"},{id:"data_inicio",label:"Data de Início"},{id:"hora_entrada",label:"Hora de Entrada"},{id:"hora_saida",label:"Hora de Saída"},{id:"tem_folga",label:"Tem folga fixa?"},{id:"dia_folga",label:"Dia da Folga",se:()=>valorCampo("tem_folga")==="Sim"},{id:"salario_base",label:"Salário Base",se:()=>CARGOS_FIXOS.includes(valorCampo("cargo"))}],
+  funcional:[{id:"cargo",label:"Cargo"},{id:"status",label:"Status"},{id:"data_inicio",label:"Data de Início"},{id:"hora_entrada",label:"Hora de Entrada"},{id:"hora_saida",label:"Hora de Saída"},{id:"tem_folga",label:"Tem folga fixa?"},{id:"dia_folga",label:"Dia da Folga",se:v=>v("tem_folga")==="Sim"},{id:"salario_base",label:"Salário Base",se:v=>CARGOS_FIXOS.includes(v("cargo"))}],
   horarios:[],
-  docs:[{id:"docBadge",label:"Pelo menos 1 documento",ok:()=>temBadge("docBadge")}],
-  fotos:[{id:"fotoBadge",label:"Pelo menos 1 foto",ok:()=>temBadge("fotoBadge"),se:()=>!CARGOS_FIXOS.includes(valorCampo("cargo"))}],
+  docs:[{id:"docBadge",label:"Pelo menos 1 documento"}],
+  fotos:[{id:"fotoBadge",label:"Pelo menos 1 foto",se:v=>!CARGOS_FIXOS.includes(v("cargo"))}],
 };
 const TODOS_CAMPOS=Object.values(CAMPOS_POR_ABA).flat();
 let abaAtiva="pessoais";
 
+// mesma conta para a janela do cadastro e para a lista; "v" devolve o valor de um campo
+function calcPreenchimento(v){
+  const lista=TODOS_CAMPOS.filter(c=>!c.se||c.se(v));
+  const feitos=lista.filter(c=>v(c.id)!=="");
+  return {pct:Math.round(feitos.length/lista.length*100),feitos,faltam:lista.filter(c=>!feitos.includes(c))};
+}
+const corPct=pct=>pct===100?"#22c55e":pct>=50?"#f59e0b":"#ef4444";
+// etiqueta ao lado do nome na lista: só aparece para quem não está 100%
+function etiquetaPct(t){
+  if(!t.docsOk) return "";
+  const {pct,faltam}=calcPreenchimento(id=>t[id]==null?"":String(t[id]).trim());
+  if(!faltam.length) return "";
+  return '<span class="pct-tag" style="color:'+(pct>=50?"#b45309":"#dc2626")+';background:'+(pct>=50?"#fef3c7":"#fee2e2")+'" title="Falta: '+faltam.map(c=>c.label).join(", ")+'">'+pct+'%</span>';
+}
+// marca em cada registro se tem documento e foto (usado no percentual da lista)
+async function marcarDocs(regs){
+  const {data,error}=await client.from("documentos").select("equipe_id,tipo").in("equipe_id",regs.map(t=>t.cpf));
+  if(error){console.error(error);return;}
+  regs.forEach(t=>{
+    const meus=(data||[]).filter(d=>d.equipe_id===t.cpf);
+    t.docBadge=meus.some(d=>d.tipo!=="Foto")?"1":""; t.fotoBadge=meus.some(d=>d.tipo==="Foto")?"1":""; t.docsOk=true;
+  });
+}
+
 function atualizarProgresso(){
   const wrap=document.getElementById("progressWrap");if(!wrap||wrap.style.display==="none")return;
-  const vale=c=>!c.se||c.se();const lista=TODOS_CAMPOS.filter(vale);const total=lista.length;
-  const feitos=lista.filter(c=>c.ok?c.ok():valorCampo(c.id)!=="");
-  const pct=total>0?Math.round((feitos.length/total)*100):0;
+  const vale=c=>!c.se||c.se(valorCampo);
+  const {pct,feitos}=calcPreenchimento(valorCampo);
   const circum=113;const offset=circum-(circum*pct/100);
-  const cor=pct===100?"#22c55e":pct>=50?"#f59e0b":"#ef4444";
+  const cor=corPct(pct);
   document.getElementById("progressPct").textContent=pct+"%";document.getElementById("progressPct").style.color=cor;
   const fill=document.getElementById("progressFill");fill.style.strokeDashoffset=offset;fill.style.stroke=cor;
   const camposAba=(CAMPOS_POR_ABA[abaAtiva]||[]).filter(vale);const feitosIds=feitos.map(c=>c.id);

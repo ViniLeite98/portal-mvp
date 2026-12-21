@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Complete seu cadastro | Hara Spa</title>
+<meta name="theme-color" content="#1c1a17">
+<link rel="manifest" href="/manifest.json">
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script src="assets/js/supabase.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#f5f7fb;color:#111827;min-height:100vh;padding-bottom:calc(92px + env(safe-area-inset-bottom,0px));}
+.oculto{display:none !important;}
+.topo{position:sticky;top:0;z-index:10;background:#1c1a17;color:#efe7da;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;}
+.topo-in{max-width:640px;margin:0 auto;}
+.topo-l1{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.topo h1{font-size:17px;font-weight:600;}
+.salvo{font-size:12px;color:#a79d8e;white-space:nowrap;}
+.salvo.erro{color:#fca5a5;}
+.barra{height:6px;border-radius:99px;background:#3a352e;margin-top:10px;overflow:hidden;}
+.barra i{display:block;height:100%;width:0;background:#c9a55c;border-radius:99px;transition:width .3s;}
+.barra-txt{font-size:12px;color:#a79d8e;margin-top:6px;}
+.abas{max-width:640px;margin:14px auto 0;padding:0 16px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;}
+.abas::-webkit-scrollbar{display:none;}
+.aba{flex-shrink:0;border:1px solid #d1d5db;background:#fff;color:#374151;border-radius:99px;padding:9px 14px;font-size:14px;cursor:pointer;}
+.aba.ativa{background:#1f2937;border-color:#1f2937;color:#fff;}
+.aba.ok::after{content:" ✓";color:#16a34a;font-weight:700;}
+.aba.ativa.ok::after{color:#86efac;}
+.cartao{max-width:640px;margin:14px auto 0;padding:0 16px;}
+.painel{background:#fff;border-radius:14px;box-shadow:0 1px 4px rgba(0,0,0,.06);padding:20px 18px;}
+.painel h2{font-size:18px;margin-bottom:4px;}
+.painel .sub{font-size:13px;color:#6b7280;margin-bottom:18px;line-height:1.5;}
+.campo{margin-bottom:16px;}
+.campo label{display:block;font-size:13px;font-weight:600;color:#374151;margin-bottom:6px;}
+.campo label small{font-weight:400;color:#6b7280;}
+.campo input,.campo select{width:100%;padding:12px 13px;border:1px solid #d1d5db;border-radius:10px;font-size:16px;font-family:inherit;background:#fff;color:#111827;}
+.campo input:focus,.campo select:focus{outline:2px solid #c9a55c;outline-offset:1px;border-color:#c9a55c;}
+.campo input[readonly]{background:#f3f4f6;color:#6b7280;}
+.campo.falta input,.campo.falta select{border-color:#dc2626;background:#fef2f2;}
+.campo .aviso{display:none;font-size:12px;color:#b91c1c;margin-top:5px;}
+.campo.falta .aviso{display:block;}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;}
+.doc{border:1px solid #e5e7eb;border-radius:12px;padding:13px 14px;margin-bottom:10px;}
+.doc.falta{border-color:#dc2626;background:#fef2f2;}
+.doc-l1{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.doc-l1 b{font-size:15px;}
+.doc-l1 span{font-size:12px;color:#6b7280;display:block;margin-top:2px;}
+.doc .env{position:relative;flex-shrink:0;background:#1f2937;color:#fff;border-radius:9px;padding:10px 14px;font-size:14px;font-weight:600;cursor:pointer;}
+.doc .env input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer;font-size:0;}
+.doc .env:focus-within{outline:2px solid #c9a55c;outline-offset:2px;}
+.arq{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:#166534;background:#f0fdf4;border-radius:8px;padding:8px 10px;margin-top:8px;}
+.arq span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+.arq button{border:none;background:none;color:#b91c1c;font-size:13px;cursor:pointer;padding:6px;flex-shrink:0;}
+.rodape{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e5e7eb;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));}
+.rodape-in{max-width:640px;margin:0 auto;display:flex;gap:10px;}
+.b{flex:1;border:none;border-radius:11px;padding:14px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit;}
+.b1{background:#c9a55c;color:#1c1a17;}
+.b2{background:#fff;color:#374151;border:1px solid #d1d5db;}
+.b:disabled{opacity:.6;}
+.lista-falta{background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:12px 14px;font-size:14px;color:#991b1b;line-height:1.6;margin-bottom:14px;}
+.sair{display:block;margin:18px auto 0;border:none;background:none;color:#6b7280;font-size:14px;text-decoration:underline;cursor:pointer;padding:10px;}
+.pronto{max-width:400px;margin:0 auto;padding:18vh 20px 0;text-align:center;}
+.pronto h2{font-size:21px;margin:10px 0 8px;}
+.pronto p{font-size:15px;color:#4b5563;line-height:1.6;margin-bottom:22px;}
+.pronto .b{display:block;width:100%;margin-bottom:10px;}
+</style>
+</head>
+<body>
+
+<div id="carregando" class="pronto"><p>Carregando seu cadastro…</p></div>
+
+<div id="form" class="oculto">
+  <header class="topo"><div class="topo-in">
+    <div class="topo-l1"><h1>Complete seu cadastro</h1><span class="salvo" id="salvo" role="status">Salva sozinho</span></div>
+    <div class="barra"><i id="barra"></i></div>
+    <div class="barra-txt" id="barraTxt"></div>
+  </div></header>
+  <nav class="abas" id="abas"></nav>
+  <main class="cartao">
+    <div id="listaFalta" class="lista-falta oculto" role="alert"></div>
+    <div class="painel" id="painel"></div>
+    <button type="button" class="sair" onclick="sair()">Sair e continuar depois</button>
+  </main>
+  <div class="rodape"><div class="rodape-in">
+    <button type="button" class="b b2" id="btnVoltar" onclick="passo(-1)">Voltar</button>
+    <button type="button" class="b b1" id="btnSeguir" onclick="seguir()">Continuar</button>
+  </div></div>
+</div>
+
+<div id="pronto" class="pronto oculto">
+  <div style="font-size:44px" aria-hidden="true">✅</div>
+  <h2>Cadastro completo!</h2>
+  <p>Recebemos todos os seus dados. Assim que a administração liberar, o menu e os seus atendimentos aparecem aqui.</p>
+  <button type="button" class="b b1" onclick="verificar()">Verificar se já liberaram</button>
+  <button type="button" class="b b2" onclick="abrirForm()">Revisar meus dados</button>
+  <button type="button" class="sair" onclick="sair()">Sair</button>
+</div>
+
+<script>
+const BANCOS=["Nubank","Itaú","Bradesco","Santander","Caixa Econômica Federal","Banco do Brasil","Inter","C6 Bank","PicPay","Mercado Pago","PagBank","Sicredi","Sicoob","BTG Pactual","XP","Original","Neon","Ágora","Safra","Outro"];
+const UFS="AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO".split(" ");
+const so=v=>v.replace(/\D/g,"");
+const mTel=v=>{v=so(v).slice(0,11);if(v.length<=2)return v?"("+v:v;const c=v.length>10?7:6;return "("+v.slice(0,2)+") "+v.slice(2,c)+(v.length>c?"-"+v.slice(c):"");};
+const mCep=v=>{v=so(v).slice(0,8);return v.length>5?v.slice(0,5)+"-"+v.slice(5):v;};
+const mCpf=v=>so(v).slice(0,11).replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,"$1.$2.$3-$4");
+// mesma lista que o banco confere; opc = não é obrigatório
+const PASSOS=[
+  {nome:"Dados pessoais",sub:"Só o tipo sanguíneo é opcional.",campos:[
+    {id:"nome_completo",l:"Nome completo",ac:"name"},{id:"nome_profissional",l:"Nome profissional",dica:"como os clientes te chamam"},
+    {id:"cpf",l:"CPF",ro:1},{id:"email",l:"E-mail",ro:1},{id:"rg",l:"RG",meio:1},{id:"nascimento",l:"Data de nascimento",t:"date",meio:1},
+    {id:"peso",l:"Peso (kg)",num:1,meio:1,ex:"Ex.: 65,5"},{id:"altura",l:"Altura (cm)",num:1,meio:1,ex:"Ex.: 170"},
+    {id:"tamanho_pe",l:"Tamanho do pé",num:1,meio:1,ex:"Ex.: 36"},{id:"cor_cabelo",l:"Cor do cabelo",meio:1,op:["Preto","Castanho Escuro","Castanho Claro","Loiro","Ruivo","Grisalho","Branco","Colorido","Outro"]},
+    {id:"tipo_sanguineo",l:"Tipo sanguíneo",opc:1,op:["A+","A-","B+","B-","AB+","AB-","O+","O-"]}]},
+  {nome:"Contatos",sub:"Deixe também o telefone de alguém para emergências.",campos:[
+    {id:"telefone",l:"Seu telefone",t:"tel",m:mTel,min:14,ac:"tel",ex:"(11) 99999-9999"},{id:"telefone_emergencia",l:"Contato de emergência",t:"tel",m:mTel,min:14,ex:"(11) 99999-9999"}]},
+  {nome:"Endereço",sub:"",campos:[
+    {id:"cep",l:"CEP",m:mCep,min:9,num:1,meio:1,ac:"postal-code",ex:"00000-000"},{id:"uf",l:"UF",op:UFS,meio:1},{id:"rua",l:"Rua"},
+    {id:"numero",l:"Número",meio:1},{id:"complemento",l:"Complemento",opc:1,meio:1},{id:"bairro",l:"Bairro"},{id:"cidade",l:"Cidade"}]},
+  {nome:"Pagamento",sub:"É por aqui que você recebe.",campos:[
+    {id:"pix_tipo",l:"Tipo da chave PIX",op:["CPF","Email","Telefone","Aleatória"]},{id:"pix_chave",l:"Chave PIX"},{id:"pix_favorecido",l:"Nome do titular do PIX"},
+    {id:"banco",l:"Banco",op:BANCOS},{id:"banco_agencia",l:"Agência",meio:1},{id:"banco_conta",l:"Conta",meio:1},{id:"banco_tipo",l:"Tipo de conta",op:["Corrente","Poupança"]}]},
+  {nome:"Documentos",sub:"Foto nítida ou PDF, até 15 MB cada.",docs:["RG","CPF","Comprovante de Residência","Contrato","Certidão de Nascimento","Diploma / Certificado"]},
+  {nome:"Foto",sub:"Pelo menos uma foto sua.",docs:["Foto"]}
+];
+const passoDe=k=>PASSOS.findIndex(p=>k.startsWith("doc:")?(p.docs||[]).includes(k.slice(4)):(p.campos||[]).some(c=>c.id===k));
+const CHAVES=PASSOS.flatMap(p=>[...(p.campos||[]).filter(c=>!c.opc&&!c.ro).map(c=>c.id),...(p.docs||[]).map(d=>"doc:"+d)]);
+const $=id=>document.getElementById(id);
+let dados={},docs=[],faltam=[],atual=0,mostrarFalta=false,mudou={},timer=null,fila=Promise.resolve(),ultimoErro=false;
+
+function status(t,erro){$("salvo").textContent=t;$("salvo").className="salvo"+(erro?" erro":"");}
+function progresso(){
+  const ok=CHAVES.length-faltam.length,p=Math.round(ok/CHAVES.length*100);
+  $("barra").style.width=p+"%";
+  $("barraTxt").textContent=p+"% preenchido"+(faltam.length?" · "+(faltam.length===1?"falta 1 item":"faltam "+faltam.length+" itens"):" · tudo pronto para concluir");
+  document.querySelectorAll(".aba").forEach((b,i)=>{b.classList.toggle("ativa",i===atual);b.setAttribute("aria-current",i===atual?"step":"false");b.classList.toggle("ok",!faltam.some(k=>passoDe(k)===i));});
+  document.querySelectorAll("[data-k]").forEach(e=>e.classList.toggle("falta",e.dataset.erro==="1"||(mostrarFalta&&faltam.includes(e.dataset.k))));
+  if(mostrarFalta){
+    const porPasso=PASSOS.map((p,i)=>[p.nome,faltam.filter(k=>passoDe(k)===i).length]).filter(x=>x[1]);
+    $("listaFalta").textContent="Para concluir, preencha o que está em vermelho: "+porPasso.map(x=>x[0]+" ("+x[1]+")").join(", ")+".";
+    $("listaFalta").classList.toggle("oculto",!faltam.length);
+  }
+}
+function montarAbas(){PASSOS.forEach((p,i)=>{const b=document.createElement("button");b.type="button";b.className="aba";b.textContent=p.nome;b.onclick=()=>ir(i);$("abas").appendChild(b);});}
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
+function erroCampo(caixa,txt){caixa.dataset.erro=txt?"1":"";caixa.querySelector(".aviso").textContent=txt||"Preencha este campo";progresso();}
+
+function campo(c){
+  const cx=el("div","campo");cx.dataset.k=c.id;
+  const lb=el("label",null,c.l+" ");lb.htmlFor="f_"+c.id;
+  if(c.opc||c.dica)lb.appendChild(el("small",null,"("+(c.opc?"opcional":c.dica)+")"));
+  let i;
+  if(c.op){i=el("select");i.appendChild(new Option("Selecione",""));c.op.forEach(o=>i.appendChild(new Option(o,o)));}
+  else{i=el("input");i.type=c.t||"text";if(c.num)i.inputMode="decimal";if(c.ex)i.placeholder=c.ex;if(c.ac)i.autocomplete=c.ac;if(c.t==="date"){i.max=new Date(Date.now()-864e5).toLocaleDateString("sv-SE");i.min="1920-01-01";}}
+  i.id="f_"+c.id;
+  let v=dados[c.id]==null?"":String(dados[c.id]);
+  if(c.num&&!c.m)v=v.replace(".",",").replace(/,0+$/,"");
+  if(c.id==="cpf")v=mCpf(v); else if(c.m)v=c.m(v);
+  i.value=v; if(c.ro)i.readOnly=true;
+  if(!c.ro){
+    const ler=fim=>{
+      if(c.m)i.value=c.m(i.value);
+      let x=i.value.trim();
+      if(x&&c.min&&x.length<c.min){if(fim)erroCampo(cx,"Está incompleto");return;}
+      if(x&&c.num&&!c.m&&!/^\d{1,3}([.,]\d{1,2})?$/.test(x)){if(fim)erroCampo(cx,"Digite só o número");return;}
+      if(c.t==="date"&&x&&(x>i.max||x<i.min)){if(fim)erroCampo(cx,"Confira a data de nascimento");return;}
+      if(cx.dataset.erro)erroCampo(cx,"");
+      if(String(dados[c.id]??"")===x)return;
+      dados[c.id]=x;mudou[c.id]=x;status("Salvando…");clearTimeout(timer);timer=setTimeout(salvar,fim?0:700);
+    };
+    i.addEventListener("input",()=>ler(false));i.addEventListener("change",()=>ler(true));i.addEventListener("blur",()=>ler(true));
+  }
+  cx.append(lb,i,el("div","aviso","Preencha este campo"));
+  return cx;
+}
+function blocoDoc(tipo){
+  const cx=el("div","doc");cx.dataset.k="doc:"+tipo;
+  const l=el("div","doc-l1"),t=el("div");t.appendChild(el("b",null,tipo==="Foto"?"Sua foto":tipo));
+  const meus=docs.filter(d=>d.tipo===tipo);
+  t.appendChild(el("span",null,meus.length?"Recebido":(tipo==="Contrato"?"O contrato assinado com o Hara":"Ainda não enviado")));
+  const b=el("label","env",meus.length?"Enviar outro":"Enviar"),inp=el("input");
+  inp.type="file";inp.accept=tipo==="Foto"?"image/*":"image/*,.pdf";inp.multiple=true;inp.setAttribute("aria-label","Enviar "+tipo);
+  inp.onchange=()=>enviar(tipo,[...inp.files],b);
+  b.appendChild(inp);l.append(t,b);cx.appendChild(l);
+  meus.forEach(d=>{const a=el("div","arq");a.appendChild(el("span",null,"✓ "+d.nome));const x=el("button",null,"Remover");x.type="button";x.onclick=()=>remover(d);a.appendChild(x);cx.appendChild(a);});
+  return cx;
+}
+function desenhar(){
+  const p=PASSOS[atual],P=$("painel");P.innerHTML="";
+  P.appendChild(el("h2",null,p.nome));P.appendChild(el("p","sub",p.sub));
+  let dupla=null;
+  (p.campos||[]).forEach(c=>{
+    if(c.meio){if(!dupla){dupla=el("div","duas");P.appendChild(dupla);}dupla.appendChild(campo(c));if(dupla.children.length===2)dupla=null;}
+    else{dupla=null;P.appendChild(campo(c));}
+  });
+  (p.docs||[]).forEach(d=>P.appendChild(blocoDoc(d)));
+  $("btnVoltar").style.display=atual?"":"none";
+  $("btnSeguir").textContent=atual===PASSOS.length-1?"Concluir cadastro":"Continuar";
+  progresso();
+}
+function ir(i){atual=Math.max(0,Math.min(PASSOS.length-1,i));desenhar();scrollTo(0,0);const a=document.querySelectorAll(".aba")[atual];if(a)$("abas").scrollLeft=a.offsetLeft-60;}
+async function passo(n){await gravarJa();ir(atual+n);}
+
+// salva um por vez, na ordem; se a internet cair, tenta de novo sozinho
+function salvar(){
+  clearTimeout(timer);
+  fila=fila.then(async()=>{
+    const p=mudou;if(!Object.keys(p).length)return;
+    mudou={};
+    const {data,error}=await client.rpc("cadastro_salvar",{p}).then(r=>r,e=>({error:e}));
+    if(error){
+      ultimoErro=true;mudou={...p,...mudou};
+      if(/não está em preenchimento/.test(error.message||"")){location.replace("atendimentos.html");return;}
+      status(error.code==="P0001"?error.message:"Sem conexão, tentando de novo…",true);
+      if(error.code!=="P0001"){clearTimeout(timer);timer=setTimeout(salvar,4000);}
+      return;
+    }
+    ultimoErro=false;faltam=data||[];
+    if(!Object.keys(mudou).length)status("✓ Salvo");
+    progresso();
+  });
+  return fila;
+}
+async function gravarJa(){if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();await salvar();return !ultimoErro;}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")salvar();});
+
+async function enviar(tipo,arqs,botao){
+  if(!arqs.length)return;
+  botao.style.pointerEvents="none";botao.firstChild.textContent="Enviando…";status("Enviando arquivo…");
+  let erro="";
+  for(const f of arqs){
+    if(f.size>15*1024*1024){erro="“"+f.name+"” passa de 15 MB.";continue;}
+    if(!/^image\//.test(f.type)&&f.type!=="application/pdf"){erro="“"+f.name+"” não é foto nem PDF.";continue;}
+    const nome=f.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9.\-_]/g,"_").replace(/\.{2,}/g,".").slice(-80);
+    const cam=dados.cpf+"/"+(tipo==="Foto"?"fotos/":"")+Date.now()+"_"+nome;
+    const up=await client.storage.from("documentos").upload(cam,f);
+    if(up.error){erro="Não consegui enviar “"+f.name+"”. Tente de novo.";console.error(up.error);continue;}
+    const r=await client.rpc("cadastro_doc_adicionar",{p_tipo:tipo,p_nome:f.name,p_caminho:cam});
+    if(r.error){erro="Não consegui registrar “"+f.name+"”. Tente de novo.";console.error(r.error);continue;}
+    docs.push(r.data);faltam=faltam.filter(k=>k!=="doc:"+tipo);
+  }
+  status(erro?"Arquivo não enviado":"✓ Salvo",!!erro);desenhar();
+  if(erro)alert(erro);
+}
+async function remover(d){
+  if(!confirm("Remover “"+d.nome+"”?"))return;
+  const {error}=await client.rpc("cadastro_doc_remover",{p_id:d.id});
+  if(error){alert("Não consegui remover. Tente de novo.");return;}
+  docs=docs.filter(x=>x.id!==d.id);if(!docs.some(x=>x.tipo===d.tipo)&&CHAVES.includes("doc:"+d.tipo))faltam.push("doc:"+d.tipo);
+  status("✓ Salvo");desenhar();
+}
+async function seguir(){
+  const b=$("btnSeguir");b.disabled=true;
+  const ok=await gravarJa();
+  if(!ok||document.querySelector('[data-erro="1"]')){b.disabled=false;return;}
+  if(atual<PASSOS.length-1){b.disabled=false;ir(atual+1);return;}
+  const {data,error}=await client.rpc("cadastro_enviar");b.disabled=false;
+  if(error){status("Não consegui concluir. Tente de novo.",true);return;}
+  faltam=data||[];
+  if(!faltam.length){$("form").classList.add("oculto");$("pronto").classList.remove("oculto");scrollTo(0,0);return;}
+  mostrarFalta=true;
+  ir(passoDe(faltam[0]));
+}
+function abrirForm(){$("pronto").classList.add("oculto");$("form").classList.remove("oculto");ir(0);}
+async function verificar(){const {data,error}=await client.rpc("cadastro_meu");if(error){alert("Sem conexão. Tente de novo.");return;}if(!data)location.replace("atendimentos.html");else alert("Ainda não. A administração vai liberar em breve.");}
+async function sair(){
+  if(!$("form").classList.contains("oculto")&&!(await gravarJa())&&!confirm("A última alteração ainda não foi salva. Sair mesmo assim?"))return;
+  await client.auth.signOut();location.href="login.html";
+}
+(async()=>{
+  const {data:s}=await client.auth.getSession();
+  if(!s||!s.session){location.replace("login.html");return;}
+  const {data,error}=await client.rpc("cadastro_meu");
+  if(error){$("carregando").innerHTML="";const p=el("p",null,"Não consegui abrir seu cadastro. Verifique a internet.");const b=el("button","b b1","Tentar de novo");b.onclick=()=>location.reload();$("carregando").append(p,b);return;}
+  if(!data){location.replace("atendimentos.html");return;} // acesso já liberado
+  dados=data.dados;docs=data.docs;faltam=data.faltam;
+  montarAbas();$("carregando").classList.add("oculto");
+  if(data.enviado){$("pronto").classList.remove("oculto");return;}
+  $("form").classList.remove("oculto");
+  ir(faltam.length?passoDe(faltam[0]):PASSOS.length-1); // volta de onde parou
+})();
+</script>
+</body>
+</html>

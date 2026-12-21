@@ -299,10 +299,25 @@ input[readonly]{background:#f3f4f6;color:#6b7280;cursor:not-allowed;}
   .pendente-chip button{padding:9px 14px;font-size:13px;}
 }
 
+/* ── Computador: a janela do cadastro acompanha a altura da tela; só o miolo rola ── */
+@media (min-width:769px){
+  body:not(.cadastro-proprio) #modal{padding:20px;overflow:hidden;align-items:stretch;}
+  body:not(.cadastro-proprio) #modal .modal-content{display:flex;flex-direction:column;height:100%;}
+  body:not(.cadastro-proprio) #modal .modal-header{flex-shrink:0;padding-bottom:10px;}
+  body:not(.cadastro-proprio) #modal .modal-body{flex:1;min-height:0;}
+  body:not(.cadastro-proprio) #modal .side-nav{overflow-y:auto;}
+  body:not(.cadastro-proprio) #modal .tab-panels{min-height:0;}
+  body:not(.cadastro-proprio) #modal .modal-footer{flex-shrink:0;}
+}
+/* com a janela aberta, a página de trás não rola (era a segunda barra) */
+html:has(body:not(.cadastro-proprio) #modal[style*="flex"]),body:not(.cadastro-proprio):has(#modal[style*="flex"]){overflow:hidden;}
+
 /* ── Terapeuta: o próprio cadastro aparece como página, não como janela ── */
 body.cadastro-proprio .content > :not(#modal){display:none !important;}
 body.cadastro-proprio #modal{position:static;display:block !important;background:none;padding:0;overflow:visible;z-index:auto;}
 body.cadastro-proprio .content{min-width:0;}
+/* horários: quem define é admin/apoio, no primeiro dia */
+body.cadastro-proprio #tabHorariosBtn{display:none !important;}
 /* terapeuta não troca o próprio CPF: some o aviso e o "Editar mesmo assim" */
 body.cadastro-proprio #cpf_aviso{display:none !important;}
 body.cadastro-proprio #modal .modal-content{width:100%;max-width:1060px;margin:0 auto;box-shadow:0 1px 4px rgba(0,0,0,.06);}
@@ -441,7 +456,7 @@ body.cadastro-proprio #modal .modal-content{width:100%;max-width:1060px;margin:0
       <button class="side-btn" onclick="mudarTab('endereco',this)"><i class="fa fa-map-marker-alt"></i> Endereço</button>
       <button class="side-btn" onclick="mudarTab('pagamento',this)"><i class="fa fa-dollar-sign"></i> Pagamento</button>
       <button class="side-btn" onclick="mudarTab('funcional',this)"><i class="fa fa-briefcase"></i> Dados Funcionais</button>
-      <button class="side-btn" onclick="mudarTab('horarios',this)"><i class="fa fa-clock"></i> Horários</button>
+      <button class="side-btn" id="tabHorariosBtn" onclick="mudarTab('horarios',this)"><i class="fa fa-clock"></i> Horários</button>
       <button class="side-btn" id="tabDocsBtn" style="display:none" onclick="mudarTab('docs',this)">
         <i class="fa fa-file-alt"></i> Documentos
         <span class="tab-badge" id="docBadge" style="display:none">0</span>
@@ -1026,17 +1041,18 @@ async function carregarPendentes(){
   const box=document.getElementById("alertaPendentes");
   if(!box)return;
   const {data,error}=await client.from("funcionario")
-    .select("cpf,nome_profissional,nome_completo,email")
+    .select("cpf,nome_profissional,nome_completo,email,cadastro_enviado_em")
     .eq("status","Pendente").order("nome_profissional");
   if(error||!data||!data.length){box.classList.remove("visivel");box.innerHTML="";return;}
   const n=data.length;
   box.innerHTML=
     '<div class="alerta-pendentes-titulo"><span>⏳</span>'+n+' cadastro'+(n>1?'s':'')+' aguardando liberação</div>'+
-    '<div class="alerta-pendentes-sub">Confira os dados, escolha o cargo e salve com status <b>Ativo</b> para liberar o acesso.</div>'+
+    '<div class="alerta-pendentes-sub">Quando estiver <b>completo</b>, confira os dados, escolha o cargo, defina os horários e salve com status <b>Ativo</b> para liberar o acesso.</div>'+
     '<div class="alerta-pendentes-lista">'+
     data.map(p=>
       '<span class="pendente-chip"><span>'+(p.nome_profissional||p.nome_completo||"Sem nome")+
-      (p.email?' <small>'+p.email+'</small>':'')+'</span>'+
+      (p.email?' <small>'+p.email+'</small>':'')+
+      (p.cadastro_enviado_em?' <b style="color:#15803d;font-size:12px">✓ completo</b>':' <b style="color:#b45309;font-size:12px">ainda preenchendo</b>')+'</span>'+
       '<button onclick="editar(\''+p.cpf+'\')">Revisar</button>'+
       '<button class="pendente-excluir" onclick="excluir(\''+p.cpf+'\')">Excluir</button></span>'
     ).join("")+
@@ -1637,12 +1653,12 @@ function aoMudarStatus(select){
   else{campo.style.display="none";input.value="";}
 }
 
-// "se" = o campo só conta quando a condição vale. Não contam: Complemento (opcional) e Regime (já vem preenchido).
+// "se" = o campo só conta quando a condição vale. Não contam: Tipo Sanguíneo e Complemento (opcionais) e Regime (já vem preenchido).
 let tiposDocAtual=[]; // tipos de documento anexados no cadastro aberto
 const valorCampo=id=>{if(id==="fotoBadge")return temBadge(id)?"1":"";if(id.startsWith("doc:"))return tiposDocAtual.includes(id.slice(4))?"1":"";const el=document.getElementById(id);return el&&el.value?el.value.trim():"";};
 const temBadge=id=>{const el=document.getElementById(id);return !!el&&el.style.display!=="none"&&parseInt(el.textContent)>0;};
 const CAMPOS_POR_ABA={
-  pessoais:[{id:"nome_completo",label:"Nome Completo"},{id:"nome_profissional",label:"Nome Profissional"},{id:"cpf",label:"CPF"},{id:"rg",label:"RG"},{id:"nascimento",label:"Data de Nascimento"},{id:"email",label:"Email"},{id:"tipo_sanguineo",label:"Tipo Sanguíneo"},{id:"peso",label:"Peso"},{id:"altura",label:"Altura"},{id:"tamanho_pe",label:"Tamanho do pé"},{id:"cor_cabelo",label:"Cor do Cabelo"}],
+  pessoais:[{id:"nome_completo",label:"Nome Completo"},{id:"nome_profissional",label:"Nome Profissional"},{id:"cpf",label:"CPF"},{id:"rg",label:"RG"},{id:"nascimento",label:"Data de Nascimento"},{id:"email",label:"Email"},{id:"peso",label:"Peso"},{id:"altura",label:"Altura"},{id:"tamanho_pe",label:"Tamanho do pé"},{id:"cor_cabelo",label:"Cor do Cabelo"}],
   contatos:[{id:"telefone",label:"Telefone"},{id:"telefone_emergencia",label:"Contato de Emergência"}],
   endereco:[{id:"cep",label:"CEP"},{id:"rua",label:"Rua"},{id:"numero",label:"Número"},{id:"bairro",label:"Bairro"},{id:"cidade",label:"Cidade"},{id:"uf",label:"UF"}],
   pagamento:[{id:"pix_tipo",label:"Tipo PIX"},{id:"pix_chave",label:"Chave PIX"},{id:"pix_favorecido",label:"Favorecido PIX"},{id:"banco",label:"Banco"},{id:"banco_agencia",label:"Agência"},{id:"banco_conta",label:"Conta"},{id:"banco_tipo",label:"Tipo de Conta"}],

@@ -58,6 +58,8 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#f5f7fb;color:#11182
 .b1{background:#c9a55c;color:#1c1a17;}
 .b2{background:#fff;color:#374151;border:1px solid #d1d5db;}
 .b:disabled{opacity:.6;}
+.boas{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:13px 14px;font-size:14px;color:#166534;line-height:1.55;margin-bottom:14px;}
+.boas b{display:block;font-size:16px;margin-bottom:3px;}
 .lista-falta{background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:12px 14px;font-size:14px;color:#991b1b;line-height:1.6;margin-bottom:14px;}
 .sair{display:block;margin:18px auto 0;border:none;background:none;color:#6b7280;font-size:14px;text-decoration:underline;cursor:pointer;padding:10px;}
 .pronto{max-width:400px;margin:0 auto;padding:18vh 20px 0;text-align:center;}
@@ -78,6 +80,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#f5f7fb;color:#11182
   </div></header>
   <nav class="abas" id="abas"></nav>
   <main class="cartao">
+    <div id="boasVindas" class="boas oculto" role="status"><b>✅ Conta criada com sucesso!</b>Agora complete seus dados para liberar o acesso. Tudo é salvo sozinho, então você pode parar e continuar depois.</div>
     <div id="listaFalta" class="lista-falta oculto" role="alert"></div>
     <div class="painel" id="painel"></div>
     <button type="button" class="sair" onclick="sair()">Sair e continuar depois</button>
@@ -90,7 +93,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#f5f7fb;color:#11182
 
 <div id="pronto" class="pronto oculto">
   <div style="font-size:44px" aria-hidden="true">✅</div>
-  <h2>Cadastro completo!</h2>
+  <h2>Cadastro realizado com sucesso!</h2>
   <p>Recebemos todos os seus dados. Assim que a administração liberar, o menu e os seus atendimentos aparecem aqui.</p>
   <button type="button" class="b b1" onclick="verificar()">Verificar se já liberaram</button>
   <button type="button" class="b b2" onclick="abrirForm()">Revisar meus dados</button>
@@ -198,7 +201,7 @@ function desenhar(){
   $("btnSeguir").textContent=atual===PASSOS.length-1?"Concluir cadastro":"Continuar";
   progresso();
 }
-function ir(i){atual=Math.max(0,Math.min(PASSOS.length-1,i));desenhar();scrollTo(0,0);const a=document.querySelectorAll(".aba")[atual];if(a)$("abas").scrollLeft=a.offsetLeft-60;}
+function ir(i){if(i!==atual)$("boasVindas").classList.add("oculto");atual=Math.max(0,Math.min(PASSOS.length-1,i));desenhar();scrollTo(0,0);const a=document.querySelectorAll(".aba")[atual];if(a)$("abas").scrollLeft=a.offsetLeft-60;}
 async function passo(n){await gravarJa();ir(atual+n);}
 
 // salva um por vez, na ordem; se a internet cair, tenta de novo sozinho
@@ -277,6 +280,8 @@ async function sair(){
   montarAbas();$("carregando").classList.add("oculto");
   if(data.enviado){$("pronto").classList.remove("oculto");return;}
   $("form").classList.remove("oculto");
+  // primeira vez: ainda não preencheu nada além do que informou ao criar a conta
+  if(!docs.length&&!["rg","nascimento","telefone","telefone_emergencia","cep","pix_chave"].some(k=>dados[k]))$("boasVindas").classList.remove("oculto");
   ir(faltam.length?passoDe(faltam[0]):PASSOS.length-1); // volta de onde parou
 })();
 </script>

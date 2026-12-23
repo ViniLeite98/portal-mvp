@@ -109,6 +109,23 @@ input:focus,select:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px 
 .cor-preview-wrap{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:#6b7280;}
 .cor-preview-box{width:28px;height:28px;border-radius:6px;border:1px dashed #d1d5db;flex-shrink:0;}
 
+/* ── Janela "Ordenar serviços" ── */
+.btn-ordenar{background:#fff;color:#374151;border:1px solid #d1d5db;}
+.btn-ordenar:hover{background:#f3f4f6;}
+.ord-ajuda{font-size:12px;color:#6b7280;margin:0 0 12px;line-height:1.5;}
+.ord-lista{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow-y:auto;padding-right:4px;}
+.ord-titulo{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b7280;padding:4px 2px 2px;}
+.ord-titulo:not(:first-child){margin-top:8px;border-top:1px solid #e5e7eb;padding-top:12px;}
+.ord-item{display:flex;align-items:center;gap:10px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;cursor:grab;user-select:none;-webkit-user-select:none;}
+.ord-item.arrastando{cursor:grabbing;border-color:#2563eb;background:#eff6ff;box-shadow:0 6px 16px rgba(0,0,0,.18);}
+.ord-grip{color:#9ca3af;font-size:14px;padding:6px 4px;touch-action:none;cursor:inherit;}
+.ord-pos{min-width:30px;text-align:center;font-size:12px;font-weight:700;color:#92400e;background:#fef3c7;border-radius:99px;padding:2px 6px;}
+.ord-pos:empty{display:none;}
+.ord-nome{flex:1;min-width:0;font-size:13px;font-weight:600;color:#111827;}
+.ord-valor{font-size:12px;color:#6b7280;white-space:nowrap;}
+.ord-item button{background:none;color:#6b7280;padding:6px 8px;font-size:13px;}
+.ord-item button:hover{background:#e5e7eb;color:#111827;}
+
 /* ════════════ MOBILE ════════════ */
 @media (max-width: 768px) {
   /* ── Layout geral ── */
@@ -165,6 +182,9 @@ input:focus,select:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px 
   .paginacao{flex-direction:column;align-items:center;}
   .paginacao-controles{flex-wrap:wrap;justify-content:center;}
 
+  .ord-lista{max-height:none;overflow:visible;padding-right:0;}
+  .ord-grip{font-size:18px;padding:10px 8px;}
+  .ord-item button{padding:10px 12px;}
   /* ── Modal em tela cheia ── */
   .modal{padding:0;align-items:stretch;}
   .modal-content{width:100%;height:100dvh;border-radius:0;display:flex;flex-direction:column;}
@@ -191,6 +211,7 @@ input:focus,select:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px 
       <span class="label" id="collabLabel">serviços</span>
     </div>
     <div style="display:flex;gap:10px;">
+      <button class="btn-ordenar" onclick="abrirOrdenar()"><i class="fa fa-arrow-down-1-9"></i> Ordenar</button>
       <button class="exportar" onclick="exportarExcel()"><i class="fa fa-file-excel"></i> Exportar</button>
       <button id="btnNovo" onclick="abrirNovo()"><i class="fa fa-plus"></i> Novo Serviço</button>
     </div>
@@ -315,6 +336,24 @@ input:focus,select:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px 
   <div class="modal-footer">
     <button class="btn-cancel" onclick="fecharModal()">Cancelar</button>
     <button class="btn-save" onclick="salvar()"><i class="fa fa-save"></i> Salvar</button>
+  </div>
+</div>
+</div>
+
+<!-- MODAL ORDENAR -->
+<div class="modal" id="modalOrdem">
+<div class="modal-content sm" style="width:480px">
+  <div class="modal-header">
+    <h2>Ordenar serviços</h2>
+    <button class="btn-fechar" aria-label="Fechar" onclick="fecharOrdenar()"><i class="fa fa-times"></i></button>
+  </div>
+  <div class="modal-body" id="ordCorpo">
+    <p class="ord-ajuda">Arraste para mudar a ordem. Quem está em <b>Mais usados</b> aparece primeiro ao criar um atendimento, para toda a equipe.</p>
+    <div class="ord-lista" id="ordLista"></div>
+  </div>
+  <div class="modal-footer">
+    <button class="btn-cancel" onclick="fecharOrdenar()">Cancelar</button>
+    <button class="btn-save" id="btnSalvarOrdem" onclick="salvarOrdem()"><i class="fa fa-save"></i> Salvar</button>
   </div>
 </div>
 </div>
@@ -685,6 +724,94 @@ async function excluir(id){
   const{error}=await client.from("servico").delete().eq("id",id);
   if(error){alert("Erro: "+error.message);return;}
   carregar();
+}
+
+// ── ORDENAR (arrastar): a posição fica em servico.prioridade, a mesma que Atendimentos usa em "Mais usados" ──
+let ordTop=[]; // ids em "Mais usados", na ordem
+async function abrirOrdenar(){
+  await carregarServicos(); // pega a ordem mais recente antes de mexer
+  ordTop=dados.filter(s=>s.prioridade!=null).sort((a,b)=>a.prioridade-b.prioridade||nomeS(a).localeCompare(nomeS(b),"pt-BR")).map(s=>s.id);
+  renderOrdem();
+  document.getElementById("modalOrdem").style.display="flex";
+  document.getElementById("ordLista").scrollTop=0;document.getElementById("ordCorpo").scrollTop=0;
+}
+function fecharOrdenar(){document.getElementById("modalOrdem").style.display="none";}
+
+function renderOrdem(){
+  const lista=document.getElementById("ordLista");
+  const resto=dados.filter(s=>s.status==="ativo"&&!ordTop.includes(s.id)).sort((a,b)=>nomeS(a).localeCompare(nomeS(b),"pt-BR",{numeric:true}));
+  const titulo=(id,t)=>{const d=document.createElement("div");d.className="ord-titulo";d.id=id;d.textContent=t;lista.appendChild(d);};
+  lista.innerHTML="";
+  titulo("ordTitTop","Mais usados");
+  ordTop.forEach(id=>lista.appendChild(itemOrdem(dados.find(s=>s.id===id),true)));
+  titulo("ordTitResto","Outros serviços (ordem alfabética)");
+  resto.forEach(s=>lista.appendChild(itemOrdem(s,false)));
+  numerarOrdem();
+}
+function itemOrdem(s,noTopo){
+  const el=document.createElement("div");el.className="ord-item";el.dataset.id=s.id;
+  el.innerHTML='<i class="fa fa-grip-lines ord-grip"></i><span class="ord-pos"></span><span class="cor-swatch-sm"></span><span class="ord-nome"></span><span class="ord-valor"></span><button type="button"></button>';
+  el.querySelector(".cor-swatch-sm").style.background=corDoGrupo(s.grupo)||"#e5e7eb";
+  el.querySelector(".ord-nome").textContent=nomeS(s)+(s.status==="ativo"?"":" (inativo)");
+  el.querySelector(".ord-valor").textContent="R$ "+moeda(s.valor);
+  const b=el.querySelector("button"),dica=noTopo?"Tirar de Mais usados":"Colocar em Mais usados";
+  b.innerHTML='<i class="fa '+(noTopo?"fa-times":"fa-arrow-up")+'"></i>';b.title=dica;b.setAttribute("aria-label",dica+": "+nomeS(s));
+  b.onclick=()=>{ordTop=noTopo?ordTop.filter(i=>i!==s.id):[...ordTop,s.id];renderOrdem();};
+  el.addEventListener("pointerdown",e=>iniciarArraste(e,el));
+  return el;
+}
+// ids que estão acima do título "Outros serviços"
+function lerOrdemDaTela(){
+  const ids=[];
+  for(const el of document.getElementById("ordLista").children){if(el.id==="ordTitResto")break;if(el.dataset.id)ids.push(el.dataset.id);}
+  return ids;
+}
+function numerarOrdem(){
+  const top=lerOrdemDaTela();
+  document.querySelectorAll("#ordLista .ord-item").forEach(el=>{const i=top.indexOf(el.dataset.id);el.querySelector(".ord-pos").textContent=i<0?"":(i+1)+"º";});
+}
+function iniciarArraste(e,el){
+  if(e.button!==0||e.target.closest("button"))return;
+  if(e.pointerType!=="mouse"&&!e.target.closest(".ord-grip"))return; // no celular, arrasta pela alça; o resto da linha rola a lista
+  e.preventDefault();
+  const pid=e.pointerId,cel=window.innerWidth<=768,rolo=document.getElementById(cel?"ordCorpo":"ordLista");
+  let y=e.clientY,quadro=0;
+  el.classList.add("arrastando");
+  const encaixar=()=>{ // quem anda são os vizinhos; a linha arrastada nunca sai da tela
+    const meio=x=>{const r=x.getBoundingClientRect();return r.top+r.height/2;};
+    let v;
+    while((v=el.previousElementSibling)&&v.id!=="ordTitTop"&&y<meio(v))el.after(v);
+    while((v=el.nextElementSibling)&&y>meio(v))el.before(v);
+    numerarOrdem();
+  };
+  const passo=()=>{ // perto da borda, a lista rola sozinha
+    const r=rolo.getBoundingClientRect(),m=45;
+    const vel=y<r.top+m?-9:y>r.bottom-m?9:0;
+    if(vel){rolo.scrollTop+=vel;encaixar();}
+    quadro=requestAnimationFrame(passo);
+  };
+  const mover=ev=>{if(ev.pointerId!==pid)return;y=ev.clientY;encaixar();};
+  const soltar=ev=>{
+    if(ev.pointerId!==pid)return;
+    cancelAnimationFrame(quadro);
+    document.removeEventListener("pointermove",mover);document.removeEventListener("pointerup",soltar);document.removeEventListener("pointercancel",soltar);
+    ordTop=lerOrdemDaTela();renderOrdem();
+  };
+  document.addEventListener("pointermove",mover);document.addEventListener("pointerup",soltar);document.addEventListener("pointercancel",soltar);
+  quadro=requestAnimationFrame(passo);
+}
+async function salvarOrdem(){
+  const mudou=dados.map(s=>{const i=ordTop.indexOf(s.id);return{id:s.id,antes:s.prioridade??null,pos:i<0?null:i+1};}).filter(x=>x.antes!==x.pos);
+  if(!mudou.length){fecharOrdenar();return;}
+  const btn=document.getElementById("btnSalvarOrdem");btn.disabled=true;
+  const res=await Promise.all(mudou.map(x=>client.from("servico").update({prioridade:x.pos}).eq("id",x.id).select("id")));
+  btn.disabled=false;
+  const falha=res.find(r=>r.error||!r.data||!r.data.length);
+  if(falha){
+    alert("Não consegui salvar toda a ordem"+(falha.error?": "+falha.error.message:".")+"\n\nClique em Salvar de novo.");
+    await carregarServicos();aplicarFiltroEOrdem();return; // a ordem escolhida continua na janela
+  }
+  fecharOrdenar();carregar();
 }
 
 function exportarExcel(){

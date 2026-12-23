@@ -119,6 +119,15 @@ input[readonly]{background:#f3f4f6;color:#6b7280;cursor:not-allowed;}
 .fila-item-status.sending{color:#2563eb;}
 .btn-upload-all{background:#16a34a;height:38px;padding:0 18px;white-space:nowrap;font-size:13px;border-radius:6px;display:inline-flex;align-items:center;gap:7px;}
 .doc-list{display:flex;flex-direction:column;gap:8px;}
+/* ── Aviso de documentos que faltam ── */
+.doc-faltam{display:none;background:#fffbeb;border:1px solid #fcd34d;border-radius:12px;padding:12px 14px;margin-bottom:14px;}
+.doc-faltam-titulo{font-size:13px;font-weight:700;color:#92400e;margin-bottom:9px;}
+.doc-faltam-titulo i{margin-right:4px;}
+.doc-faltam-lista{display:flex;flex-wrap:wrap;gap:7px;}
+.doc-faltam-lista button{background:#fff;color:#92400e;border:1px solid #fcd34d;border-radius:99px;padding:6px 12px;font-size:12px;font-weight:600;}
+.doc-faltam-lista button:hover{background:#fef3c7;}
+#docBadge{white-space:nowrap;}
+.tab-badge.falta{background:#fef3c7;color:#92400e;}
 .doc-item{display:flex;align-items:center;justify-content:space-between;background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:11px 14px;}
 .doc-item-left{display:flex;align-items:center;gap:11px;}
 .doc-icon{width:36px;height:36px;background:#eff6ff;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#2563eb;font-size:15px;flex-shrink:0;}
@@ -671,14 +680,15 @@ body.cadastro-proprio #modal .modal-content{width:100%;max-width:1060px;margin:0
       <!-- DOCUMENTOS -->
       <div class="tab-panel" id="tab-docs">
         <p class="section-title"><i class="fa fa-file-alt"></i> Documentos Anexados</p>
+        <div class="doc-faltam" id="docFaltam"></div>
         <div class="doc-upload-box">
           <div class="doc-upload-row">
             <div class="field">
               <label>Tipo</label>
               <select id="doc_tipo">
-                <option>RG</option><option>CPF</option><option>Comprovante de Residência</option>
-                <option>Contrato</option><option>Certidão de Nascimento</option>
-                <option>Diploma / Certificado</option><option>Outro</option>
+                <option value="RG">RG</option><option value="CPF">CPF</option><option value="Comprovante de Residência">Comprovante de Residência</option>
+                <option value="Contrato">Contrato</option><option value="Certidão de Nascimento">Certidão de Nascimento</option>
+                <option value="Diploma / Certificado">Diploma / Certificado</option><option value="Outro">Outro</option>
               </select>
             </div>
             <div class="field" style="flex:2"><label>Arquivo(s)</label>
@@ -1202,6 +1212,7 @@ function resetModal(){
   document.getElementById("hora_entrada").value="09:00";
   document.getElementById("hora_saida").value="18:00";
   document.getElementById("campoSalarioBase").style.display="none";
+  document.getElementById("doc_tipo").selectedIndex=0;
   filaItems=[];
   document.getElementById("filaUpload").innerHTML="";
   document.getElementById("btnEnviarTodos").style.display="none";
@@ -1219,7 +1230,7 @@ function resetModal(){
 }
 
 function abrirNovo(){
-  cpfAtual=null;tiposDocAtual=[];cpfEdicaoHabilitada=false;resetModal();desbloquearCPF();
+  cpfAtual=null;tiposDocAtual=[];docsCarregados=true;cpfEdicaoHabilitada=false;resetModal();desbloquearCPF();
   const isAdm=window.usuarioLogado?.role==="admin";
   document.getElementById("campo_role").style.display=isAdm?"":"none";
   document.getElementById("role_usuario").disabled=!isAdm;
@@ -1244,7 +1255,7 @@ function fecharModal(){
 }
 
 async function editar(cpf){
-  cpfAtual=cpf;tiposDocAtual=[];cpfEdicaoHabilitada=false;
+  cpfAtual=cpf;tiposDocAtual=[];docsCarregados=false;cpfEdicaoHabilitada=false;
   const {data,error}=await client.from("funcionario").select("*").eq("cpf",cpf).single();
   if(error){console.error(error);return;}
   resetModal();setForm(data);bloquearCPF();carregarIdadeCat(cpf);
@@ -1396,10 +1407,9 @@ function iconeDoc(nome){const ext=(nome||"").split(".").pop().toLowerCase();if([
 async function carregarDocs(cpf){
   const {data,error}=await client.from("documentos").select("*").eq("equipe_id",cpf).neq("tipo","Foto").order("created_at",{ascending:false});
   if(cpf!==cpfAtual)return; // já abriu outro cadastro
-  tiposDocAtual=(data||[]).map(d=>d.tipo);atualizarProgresso();
-  const lista=document.getElementById("docLista");const badge=document.getElementById("docBadge");
-  if(error||!data||data.length===0){lista.innerHTML='<div class="doc-empty">Nenhum documento anexado.</div>';badge.style.display="none";return;}
-  badge.textContent=data.length;badge.style.display="";
+  tiposDocAtual=(data||[]).map(d=>d.tipo);docsCarregados=!error;atualizarProgresso();irParaDocQueFalta();
+  const lista=document.getElementById("docLista");
+  if(error||!data||data.length===0){lista.innerHTML='<div class="doc-empty">Nenhum documento anexado.</div>';return;}
   lista.innerHTML=data.map(d=>'<div class="doc-item" id="doc-'+d.id+'"><div class="doc-item-left"><div class="doc-icon"><i class="fa '+iconeDoc(d.nome_arquivo)+'"></i></div><div><div class="doc-name">'+d.nome_arquivo+'</div><div class="doc-tipo">'+d.tipo+' · '+new Date(d.created_at).toLocaleDateString('pt-BR')+'</div></div></div><div class="doc-item-right"><a href="'+d.url+'" target="_blank"><i class="fa fa-external-link-alt"></i> Abrir</a><button class="btn-del" onclick="excluirDoc(\''+d.id+'\')"><i class="fa fa-trash"></i></button></div></div>').join("");
 }
 
@@ -1417,9 +1427,10 @@ function adicionarFilaUpload(){
   });
   document.getElementById("doc_arquivo").value="";
   atualizarBtnEnviar();
+  if(!cpfAtual){atualizarAvisoDocs();irParaDocQueFalta();}
   if(cpfAtual) enviarTodos(); // envia na hora; em cadastro novo, vai junto no Salvar
 }
-function removerFilaItem(id){filaItems=filaItems.filter(i=>i.id!==id);const el=document.getElementById(id);if(el)el.remove();atualizarBtnEnviar();}
+function removerFilaItem(id){filaItems=filaItems.filter(i=>i.id!==id);const el=document.getElementById(id);if(el)el.remove();atualizarBtnEnviar();atualizarAvisoDocs();}
 function atualizarBtnEnviar(){
   const pendentes=filaItems.filter(i=>i.status==="pendente");
   const btn=document.getElementById("btnEnviarTodos");
@@ -1444,6 +1455,35 @@ async function enviarTodos(){
     else{item.status="ok";if(stEl){stEl.textContent="✓ Enviado";stEl.className="fila-item-status ok";}setTimeout((iid=>()=>{const el=document.getElementById(iid);if(el)el.remove();})(item.id),1500);}
   }
   setTimeout(()=>{filaItems=filaItems.filter(i=>i.status!=="ok");atualizarBtnEnviar();carregarDocs(cpfAtual);if(btn)btn.disabled=false;},1600);
+}
+// ── Aviso "faltam documentos": usa a mesma lista do percentual (CAMPOS_POR_ABA.docs) ──
+let docsCarregados=false; // só avisa depois de ler os documentos do banco
+function situacaoDocs(){
+  const obrig=CAMPOS_POR_ABA.docs.filter(c=>!c.se||c.se(valorCampo)).map(c=>c.id.slice(4));
+  // em cadastro novo, o que está na fila conta: vai junto no Salvar
+  const tem=cpfAtual?tiposDocAtual:filaItems.map(i=>i.tipo);
+  return {obrig,tem,faltam:obrig.filter(t=>!tem.includes(t))};
+}
+function atualizarAvisoDocs(){
+  const box=document.getElementById("docFaltam"),badge=document.getElementById("docBadge");
+  const {obrig,tem,faltam}=situacaoDocs();
+  Array.from(document.getElementById("doc_tipo").options).forEach(o=>{o.textContent=(docsCarregados&&tem.includes(o.value)?"✓ ":"")+o.value;});
+  badge.style.display=docsCarregados?"":"none";
+  badge.textContent=(obrig.length-faltam.length)+"/"+obrig.length;
+  badge.classList.toggle("falta",faltam.length>0);
+  if(!docsCarregados||!faltam.length){box.style.display="none";box.innerHTML="";return;}
+  box.innerHTML='<div class="doc-faltam-titulo"><i class="fa fa-triangle-exclamation"></i> '+(faltam.length===1?"Falta 1 documento":"Faltam "+faltam.length+" documentos")+'</div>'+
+    '<div class="doc-faltam-lista">'+faltam.map(t=>'<button type="button" title="Escolher o arquivo" onclick="escolherDocFaltante(\''+t+'\')">'+t+'</button>').join("")+'</div>';
+  box.style.display="block";
+}
+function escolherDocFaltante(tipo){
+  document.getElementById("doc_tipo").value=tipo;
+  document.getElementById("doc_arquivo").click();
+}
+// se o tipo selecionado já foi enviado, pula para o primeiro que falta
+function irParaDocQueFalta(){
+  const sel=document.getElementById("doc_tipo"),{tem,faltam}=situacaoDocs();
+  if(docsCarregados&&faltam.length&&tem.includes(sel.value))sel.value=faltam[0];
 }
 async function excluirDoc(id){
   if(!confirm("Excluir este documento?"))return;
@@ -1741,6 +1781,7 @@ async function marcarDocs(regs){
 }
 
 function atualizarProgresso(){
+  atualizarAvisoDocs();
   const wrap=document.getElementById("progressWrap");if(!wrap||wrap.style.display==="none")return;
   const vale=c=>!c.se||c.se(valorCampo);
   const {pct,feitos}=calcPreenchimento(valorCampo);

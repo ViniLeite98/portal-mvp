@@ -127,6 +127,7 @@ input[readonly]{background:#f3f4f6;color:#6b7280;cursor:not-allowed;}
 .doc-faltam-lista button{background:#fff;color:#92400e;border:1px solid #fcd34d;border-radius:99px;padding:6px 12px;font-size:12px;font-weight:600;}
 .doc-faltam-lista button:hover{background:#fef3c7;}
 #docBadge{white-space:nowrap;}
+.doc-recusado{display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:10px 12px;margin-top:12px;font-size:13px;line-height:1.5;overflow-wrap:anywhere;}
 .tab-badge.falta{background:#fef3c7;color:#92400e;}
 .doc-item{display:flex;align-items:center;justify-content:space-between;background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:11px 14px;}
 .doc-item-left{display:flex;align-items:center;gap:11px;}
@@ -719,6 +720,7 @@ body.cadastro-proprio #modal .modal-content{width:100%;max-width:1060px;margin:0
             </div>
             <button class="btn-upload" onclick="adicionarFilaUpload()"><i class="fa fa-plus"></i> Adicionar</button>
           </div>
+          <div class="doc-recusado" id="docRecusado" role="alert"></div>
           <div class="fila-upload" id="filaUpload"></div>
           <div style="display:flex;justify-content:flex-end;margin-top:10px">
             <button class="btn-upload-all" id="btnEnviarTodos" onclick="enviarTodos()" style="display:none">
@@ -1282,6 +1284,7 @@ function resetModal(){
   document.getElementById("campoSalarioBase").style.display="none";
   document.getElementById("regime").value="PJ";empresaAntes={cnpj:"",razao:""};aoMudarRegime();
   document.getElementById("doc_tipo").selectedIndex=0;
+  document.getElementById("docRecusado").style.display="none";
   filaItems=[];
   document.getElementById("filaUpload").innerHTML="";
   document.getElementById("btnEnviarTodos").style.display="none";
@@ -1487,11 +1490,71 @@ async function carregarDocs(cpf){
   lista.innerHTML=data.map(d=>'<div class="doc-item" id="doc-'+d.id+'"><div class="doc-item-left"><div class="doc-icon"><i class="fa '+iconeDoc(d.nome_arquivo)+'"></i></div><div><div class="doc-name">'+d.nome_arquivo+'</div><div class="doc-tipo">'+d.tipo+' · '+new Date(d.created_at).toLocaleDateString('pt-BR')+'</div></div></div><div class="doc-item-right"><a href="'+d.url+'" target="_blank"><i class="fa fa-external-link-alt"></i> Abrir</a><button class="btn-del" onclick="excluirDoc(\''+d.id+'\')"><i class="fa fa-trash"></i></button></div></div>').join("");
 }
 
-function adicionarFilaUpload(){
-  const tipo=document.getElementById("doc_tipo").value;
-  const files=document.getElementById("doc_arquivo").files;
-  if(!files||!files.length)return;
-  Array.from(files).forEach(function(file){
+// ── Validação do arquivo antes de enviar. Confere se dá para ler, não se o conteúdo é mesmo o documento ──
+const DOC_MAX_MB=20, DOC_LADO_MAIOR=700, DOC_LADO_MENOR=400;
+const NITIDEZ_MIN=120; // abaixo disso, nenhuma parte da imagem tem contorno nítido
+function abrirImagem(file){
+  return new Promise(ok=>{const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{URL.revokeObjectURL(url);ok(img);};img.onerror=()=>{URL.revokeObjectURL(url);ok(null);};img.src=url;});
+}
+function medirImagem(img){
+  const f=Math.min(1,1000/Math.max(img.naturalWidth,img.naturalHeight)),w=Math.round(img.naturalWidth*f),h=Math.round(img.naturalHeight*f);
+  const c=document.createElement("canvas");c.width=w;c.height=h;
+  const ctx=c.getContext("2d",{willReadFrequently:true});ctx.fillStyle="#fff";ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);
+  const d=ctx.getImageData(0,0,w,h).data,g=new Float32Array(w*h);let soma=0,soma2=0;
+  for(let i=0;i<g.length;i++){const v=0.299*d[i*4]+0.587*d[i*4+1]+0.114*d[i*4+2];g[i]=v;soma+=v;soma2+=v*v;}
+  const brilho=soma/g.length,contraste=Math.sqrt(Math.max(0,soma2/g.length-brilho*brilho));
+  // nitidez por quadrante: vale a parte mais nítida, porque o documento pode ocupar só um pedaço da foto
+  const N=8,notas=[];
+  for(let ty=0;ty<N;ty++)for(let tx=0;tx<N;tx++){
+    const x0=Math.max(1,Math.floor(tx*w/N)),x1=Math.min(w-1,Math.floor((tx+1)*w/N)),y0=Math.max(1,Math.floor(ty*h/N)),y1=Math.min(h-1,Math.floor((ty+1)*h/N));
+    let s1=0,s2=0,n=0;
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=y*w+x,l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];s1+=l;s2+=l*l;n++;}
+    if(n)notas.push(s2/n-(s1/n)*(s1/n));
+  }
+  notas.sort((a,b)=>b-a);
+  return {brilho,contraste,nitidez:notas[Math.min(4,notas.length-1)]||0};
+}
+// {erro} = não envia; {aviso} = pergunta antes; {} = ok
+async function validarDoc(file){
+  const ext=(file.name.split(".").pop()||"").toLowerCase();
+  if(!file.size)return{erro:"o arquivo está vazio."};
+  if(file.size>DOC_MAX_MB*1024*1024)return{erro:"passa de "+DOC_MAX_MB+" MB."};
+  if(ext==="pdf"||file.type==="application/pdf"){
+    const ini=new TextDecoder("latin1").decode(await file.slice(0,1024).arrayBuffer());
+    return ini.includes("%PDF-")?{}:{erro:"não é um PDF de verdade ou está corrompido."};
+  }
+  if(ext==="doc"||ext==="docx")return{};
+  if(["heic","heif"].includes(ext))return{erro:"o formato HEIC do iPhone não abre no navegador. Envie em JPG ou PDF."};
+  if(ext==="svg"||!(file.type.startsWith("image/")||["jpg","jpeg","png","webp"].includes(ext)))return{erro:"formato não aceito. Envie foto (JPG ou PNG) ou PDF."};
+  const img=await abrirImagem(file);
+  if(!img)return{erro:"não consegui abrir a imagem. Tente tirar outra foto."};
+  const maior=Math.max(img.naturalWidth,img.naturalHeight),menor=Math.min(img.naturalWidth,img.naturalHeight);
+  if(maior<DOC_LADO_MAIOR||menor<DOC_LADO_MENOR)return{erro:"imagem pequena demais para ler ("+img.naturalWidth+" x "+img.naturalHeight+"). Envie a foto original ou um PDF."};
+  let m;try{m=medirImagem(img);}catch(e){console.error(e);return{};}
+  if(m.contraste<4)return{erro:"a imagem está em branco ou de uma cor só."};
+  if(m.brilho<45)return{aviso:"a foto está muito escura"};
+  if(m.nitidez<NITIDEZ_MIN)return{aviso:"a foto parece desfocada"};
+  return{};
+}
+async function adicionarFilaUpload(){
+  const tipo=document.getElementById("doc_tipo").value,campo=document.getElementById("doc_arquivo"),cpfDoEnvio=cpfAtual;
+  const escolhidos=Array.from(campo.files||[]);
+  if(!escolhidos.length)return;
+  campo.value="";
+  const files=[],recusados=[];
+  for(const file of escolhidos){
+    const v=await validarDoc(file);
+    if(cpfAtual!==cpfDoEnvio||document.getElementById("modal").style.display==="none")return; // fechou ou trocou de cadastro enquanto conferia
+    if(v.erro)recusados.push(file.name+": "+v.erro);
+    else if(!v.aviso||confirm(file.name+": "+v.aviso+".\n\nDá para ler tudo no documento? Clique em OK para enviar assim mesmo."))files.push(file);
+  }
+  const box=document.getElementById("docRecusado");
+  box.textContent="";
+  recusados.forEach(t=>{const d=document.createElement("div");d.textContent="Não enviado: "+t;box.appendChild(d);});
+  box.style.display=recusados.length?"block":"none";
+  if(!files.length)return;
+  files.forEach(function(file){
     const id="fila-"+(++filaCounter);
     filaItems.push({id,tipo,file,status:"pendente"});
     const fila=document.getElementById("filaUpload");
@@ -1499,7 +1562,6 @@ function adicionarFilaUpload(){
     div.innerHTML='<span class="fila-item-tipo">'+tipo+'</span><span class="fila-item-nome" title="'+file.name+'">'+file.name+'</span><span class="fila-item-status" id="st-'+id+'">Pendente</span><button class="fila-item-remove" onclick="removerFilaItem(\''+id+'\')" title="Remover"><i class="fa fa-times"></i></button>';
     fila.appendChild(div);
   });
-  document.getElementById("doc_arquivo").value="";
   atualizarBtnEnviar();
   if(!cpfAtual){atualizarAvisoDocs();irParaDocQueFalta();}
   if(cpfAtual) enviarTodos(); // envia na hora; em cadastro novo, vai junto no Salvar

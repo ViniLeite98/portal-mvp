@@ -141,6 +141,9 @@ input[readonly]{background:#f3f4f6;color:#6b7280;cursor:not-allowed;}
 .pix-box-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#16a34a;margin-bottom:10px;display:flex;align-items:center;gap:6px;}
 .salario-box{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:14px 16px;margin-bottom:16px;}
 .salario-box-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#16a34a;margin-bottom:10px;display:flex;align-items:center;gap:6px;}
+.pj-aviso{font-size:12px;line-height:1.5;border-radius:8px;padding:9px 12px;margin-bottom:16px;background:#fffbeb;border:1px solid #fcd34d;color:#92400e;}
+.campo-erro{font-size:11px;color:#dc2626;margin-top:4px;}
+.tag-cnpj{font-size:11px;font-weight:600;color:#92400e;background:#fef3c7;border-radius:99px;padding:2px 8px;margin-left:8px;white-space:nowrap;}
 .horario-grid{display:flex;flex-direction:column;gap:10px;}
 .horario-row{display:grid;grid-template-columns:120px 1fr 1fr 80px;gap:10px;align-items:center;background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:10px 14px;}
 .horario-row.indisponivel{background:#fef2f2;border-color:#fecaca;opacity:.7;}
@@ -551,15 +554,38 @@ body.cadastro-proprio #modal .modal-content{width:100%;max-width:1060px;margin:0
 
       <!-- PAGAMENTO -->
       <div class="tab-panel" id="tab-pagamento">
+        <p class="section-title"><i class="fa fa-building"></i> Contratação</p>
+        <div class="grid-2">
+          <div class="field">
+            <label for="regime">Regime de Contratação</label>
+            <select id="regime" onchange="aoMudarRegime()">
+              <option value="">Selecione</option>
+              <option value="PJ">PJ — Prestador de Serviço</option>
+              <option value="CLT">CLT — Carteira Assinada</option>
+              <option value="Sem CNPJ">Ainda não tem CNPJ</option>
+            </select>
+          </div>
+          <div class="field campo-pj">
+            <label for="tipo_empresa">Tipo de empresa</label>
+            <select id="tipo_empresa"><option value="">Selecione</option><option>MEI</option><option>ME</option><option>Outro</option></select>
+          </div>
+          <div class="field campo-pj">
+            <label for="cnpj">CNPJ</label>
+            <input id="cnpj" placeholder="00.000.000/0000-00" autocomplete="off">
+            <div class="campo-erro" id="cnpjErro" style="display:none">CNPJ inválido. Confira os números.</div>
+          </div>
+          <div class="field campo-pj"><label for="razao_social">Razão social</label><input id="razao_social" maxlength="200" placeholder="Como está no Cartão CNPJ"></div>
+        </div>
+        <div class="pj-aviso" id="avisoSemCnpj" style="display:none"><i class="fa fa-triangle-exclamation"></i> CNPJ pendente. Por enquanto o pagamento vai para a pessoa física. Quando o CNPJ sair, troque o regime para PJ.</div>
         <p class="section-title"><i class="fa fa-qrcode"></i> Pagamento via PIX</p>
         <div class="pix-box">
           <div class="pix-box-label"><i class="fa fa-qrcode"></i> Dados PIX</div>
           <div class="grid-2" style="margin-bottom:0">
             <div class="field">
               <label>Tipo de Chave PIX</label>
-              <select id="pix_tipo">
+              <select id="pix_tipo" onchange="aoMudarTipoPix()">
                 <option value="">Selecione</option>
-                <option>CPF</option><option>Email</option><option>Telefone</option><option>Aleatória</option>
+                <option>CPF</option><option>CNPJ</option><option>Email</option><option>Telefone</option><option>Aleatória</option>
               </select>
             </div>
             <div class="field"><label>Chave PIX</label><input id="pix_chave" placeholder="Informe a chave"></div>
@@ -587,6 +613,10 @@ body.cadastro-proprio #modal .modal-content{width:100%;max-width:1060px;margin:0
             <select id="banco_tipo">
               <option value="">Selecione</option><option>Corrente</option><option>Poupança</option>
             </select>
+          </div>
+          <div class="field campo-pj">
+            <label for="conta_titular">Titular da conta</label>
+            <select id="conta_titular"><option value="">Selecione</option><option>Pessoa física</option><option>Empresa</option></select>
           </div>
         </div>
       </div>
@@ -650,13 +680,6 @@ body.cadastro-proprio #modal .modal-content{width:100%;max-width:1060px;margin:0
                 <label>Salário Base (R$)</label>
                 <input type="number" id="salario_base" placeholder="Ex: 2500.00" step="0.01" min="0">
               </div>
-              <div class="field">
-                <label>Regime de Contratação</label>
-                <select id="regime">
-                  <option value="PJ">PJ — Prestador de Serviço</option>
-                  <option value="CLT">CLT — Carteira Assinada</option>
-                </select>
-              </div>
             </div>
           </div>
         </div>
@@ -688,7 +711,7 @@ body.cadastro-proprio #modal .modal-content{width:100%;max-width:1060px;margin:0
               <select id="doc_tipo">
                 <option value="RG">RG</option><option value="CPF">CPF</option><option value="Comprovante de Residência">Comprovante de Residência</option>
                 <option value="Contrato">Contrato</option><option value="Certidão de Nascimento">Certidão de Nascimento</option>
-                <option value="Diploma / Certificado">Diploma / Certificado</option><option value="Outro">Outro</option>
+                <option value="Diploma / Certificado">Diploma / Certificado</option><option value="Cartão CNPJ / CCMEI">Cartão CNPJ / CCMEI</option><option value="Outro">Outro</option>
               </select>
             </div>
             <div class="field" style="flex:2"><label>Arquivo(s)</label>
@@ -759,8 +782,10 @@ const campos = [
   "pix_tipo","pix_chave","pix_favorecido",
   "banco","banco_agencia","banco_conta","banco_tipo",
   "cargo","tem_folga","dia_folga","hora_entrada","hora_saida","data_inicio",
-  "status","data_inativacao","peso","altura","tamanho_pe","cor_cabelo","salario_base","regime"
+  "status","data_inativacao","peso","altura","tamanho_pe","cor_cabelo","salario_base","regime",
+  "cnpj","razao_social","tipo_empresa","conta_titular"
 ];
+const CAMPOS_PJ=["cnpj","razao_social","tipo_empresa","conta_titular"]; // só valem quando o regime é PJ
 
 let cargosSelecionados = [];
 
@@ -814,10 +839,51 @@ function fmtRG(v){v=v.replace(/\D/g,'').substring(0,9);if(v.length<=2)return v;i
 function fmtTel(v){v=v.replace(/\D/g,'').substring(0,11);if(v.length<=2)return v.length?'('+v:v;if(v.length<=6)return '('+v.slice(0,2)+') '+v.slice(2);if(v.length<=10)return '('+v.slice(0,2)+') '+v.slice(2,6)+'-'+v.slice(6);return '('+v.slice(0,2)+') '+v.slice(2,7)+'-'+v.slice(7);}
 function fmtCEP(v){v=v.replace(/\D/g,'').substring(0,8);if(v.length<=5)return v;return v.slice(0,5)+'-'+v.slice(5);}
 function fmtCPFDisplay(v){v=(v||"").replace(/\D/g,"");if(v.length!==11)return v;return v.slice(0,3)+"."+v.slice(3,6)+"."+v.slice(6,9)+"-"+v.slice(9);}
+// CNPJ: aceita também o formato novo, com letras nas 12 primeiras posições
+function limparCNPJ(v){return (v||"").toUpperCase().replace(/[^0-9A-Z]/g,"").substring(0,14);}
+function fmtCNPJ(v){v=limparCNPJ(v);let o=v.slice(0,2);if(v.length>2)o+="."+v.slice(2,5);if(v.length>5)o+="."+v.slice(5,8);if(v.length>8)o+="/"+v.slice(8,12);if(v.length>12)o+="-"+v.slice(12);return o;}
+function cnpjValido(v){
+  v=limparCNPJ(v);
+  if(!/^[0-9A-Z]{12}\d{2}$/.test(v)||/^(.)\1+$/.test(v))return false;
+  const dv=n=>{let soma=0,peso=2;for(let i=n-1;i>=0;i--){soma+=(v.charCodeAt(i)-48)*peso;peso=peso===9?2:peso+1;}const m=soma%11;return m<2?0:11-m;};
+  return dv(12)===Number(v[12])&&dv(13)===Number(v[13]);
+}
+const ehPJ=()=>document.getElementById("regime").value==="PJ";
+function aoMudarRegime(){
+  const reg=document.getElementById("regime").value;
+  document.querySelectorAll(".campo-pj").forEach(el=>{el.style.display=reg==="PJ"?"":"none";});
+  document.getElementById("avisoSemCnpj").style.display=reg==="Sem CNPJ"?"":"none";
+  checarCNPJ();atualizarProgresso();
+}
+function checarCNPJ(){
+  const v=document.getElementById("cnpj").value,ruim=ehPJ()&&!!v&&!cnpjValido(v);
+  document.getElementById("cnpjErro").style.display=ruim?"":"none";
+  return !ruim;
+}
+// chave PIX = CNPJ: puxa o CNPJ e a razão social; os dois continuam editáveis
+let empresaAntes={cnpj:"",razao:""};
+function lerEmpresa(){return{cnpj:limparCNPJ(document.getElementById("cnpj").value),razao:document.getElementById("razao_social").value.trim()};}
+function aoMudarTipoPix(){
+  empresaAntes=lerEmpresa();
+  if(document.getElementById("pix_tipo").value!=="CNPJ"||!ehPJ())return;
+  if(empresaAntes.cnpj)document.getElementById("pix_chave").value=empresaAntes.cnpj;
+  if(empresaAntes.razao)document.getElementById("pix_favorecido").value=empresaAntes.razao;
+  atualizarProgresso();
+}
+// corrigiu o CNPJ ou a razão social: atualiza o PIX só se ele ainda estava igual ao da empresa (ou vazio)
+function aoMudarEmpresa(){
+  const e=lerEmpresa(),ch=document.getElementById("pix_chave"),fav=document.getElementById("pix_favorecido");
+  if(ehPJ()&&document.getElementById("pix_tipo").value==="CNPJ"){
+    if(!ch.value.trim()||limparCNPJ(ch.value)===empresaAntes.cnpj)ch.value=e.cnpj;
+    if(!fav.value.trim()||fav.value.trim()===empresaAntes.razao)fav.value=e.razao;
+  }
+  empresaAntes=e;checarCNPJ();atualizarProgresso();
+}
 function limparCPF(v){return (v||"").replace(/\D/g,"");}
 function aplicarMascaras(){
   mascara('cpf',fmtCPF);mascara('rg',fmtRG);mascara('telefone',fmtTel);
-  mascara('telefone_emergencia',fmtTel);mascara('cep',fmtCEP);
+  mascara('telefone_emergencia',fmtTel);mascara('cep',fmtCEP);mascara('cnpj',fmtCNPJ);
+  ["cnpj","razao_social"].forEach(id=>document.getElementById(id).addEventListener("change",aoMudarEmpresa));
   const uf=document.getElementById('uf');
   if(uf)uf.addEventListener('input',function(){this.value=this.value.replace(/[^a-zA-Z]/g,'').toUpperCase().substring(0,2);});
 }
@@ -862,6 +928,7 @@ function getPayload(){
     const el=document.getElementById(c);
     if(!el)return;
     if(c==="salario_base"){const v=parseFloat(el.value);obj[c]=(!isNaN(v)&&el.value!="")?v:null;}
+    else if(CAMPOS_PJ.includes(c)){if(ehPJ())obj[c]=(c==="cnpj"?limparCNPJ(el.value):el.value.trim())||null;} // fora do PJ, mantém o que já estava no banco
     else if(c==="observacao_contato"){obj[c]=el.value.trim()||null;} // pode ser apagada
     else{if(el.value!=="")obj[c]=el.value;}
   });
@@ -875,8 +942,9 @@ function setForm(data){
     else{el.value=data[c]||"";}
   });
   const campo=document.getElementById("campo_data_inativacao");if(campo)campo.style.display=data.status==="Inativo"?"":"none";
-  ['cpf','rg','telefone','telefone_emergencia','cep'].forEach(id=>{const el=document.getElementById(id);if(el&&el.value)el.dispatchEvent(new Event('input'));});
-  aoMudarCargo();
+  ['cpf','rg','telefone','telefone_emergencia','cep','cnpj'].forEach(id=>{const el=document.getElementById(id);if(el&&el.value)el.dispatchEvent(new Event('input'));});
+  empresaAntes=lerEmpresa();
+  aoMudarCargo();aoMudarRegime();
 }
 
 // ── HORÁRIOS ────────────────────────────────────────────────────────────────
@@ -1098,7 +1166,7 @@ async function carregar(){
   carregarPendentes();
 
   const statusFiltro=document.getElementById("filtroStatus").value;
-  let query=client.from("funcionario").select([...new Set(["cpf","nome_profissional","status","cargo",...TODOS_CAMPOS.map(c=>c.id).filter(id=>!id.endsWith("Badge")&&!id.startsWith("doc:"))])].join(",")).order("nome_profissional");
+  let query=client.from("funcionario").select([...new Set(["cpf","nome_profissional","status","cargo","regime",...TODOS_CAMPOS.map(c=>c.id).filter(id=>!id.endsWith("Badge")&&!id.startsWith("doc:"))])].join(",")).order("nome_profissional");
   if(statusFiltro)query=query.eq("status",statusFiltro);
   const {data,error}=await query;
   if(error){console.error(error);return;}
@@ -1142,7 +1210,7 @@ function renderTabela(){
     const acoes = podeExcluir
       ? '<button onclick="editar(\''+t.cpf+'\')">Editar</button> <button class="excluir" onclick="excluir(\''+t.cpf+'\')">Excluir</button>'
       : '<button onclick="editar(\''+t.cpf+'\')">Ver / Editar</button>';
-    tbody.innerHTML += '<tr><td><div class="nome-pct"><span>'+(t.nome_profissional||"")+'</span>'+etiquetaPct(t)+'</div></td><td>'+(t.cargo||"")+'</td><td>'+fmtCPFDisplay(t.cpf)+'</td><td>'+(t.status||"")+'</td><td>'+acoes+'</td></tr>';
+    tbody.innerHTML += '<tr><td><div class="nome-pct"><span>'+(t.nome_profissional||"")+(t.regime==="Sem CNPJ"?'<span class="tag-cnpj">CNPJ pendente</span>':"")+'</span>'+etiquetaPct(t)+'</div></td><td>'+(t.cargo||"")+'</td><td>'+fmtCPFDisplay(t.cpf)+'</td><td>'+(t.status||"")+'</td><td>'+acoes+'</td></tr>';
   });
   const infoEl = document.getElementById("paginacaoInfo");
   if(total === 0) { infoEl.innerHTML = "Nenhum resultado encontrado."; }
@@ -1212,6 +1280,7 @@ function resetModal(){
   document.getElementById("hora_entrada").value="09:00";
   document.getElementById("hora_saida").value="18:00";
   document.getElementById("campoSalarioBase").style.display="none";
+  document.getElementById("regime").value="PJ";empresaAntes={cnpj:"",razao:""};aoMudarRegime();
   document.getElementById("doc_tipo").selectedIndex=0;
   filaItems=[];
   document.getElementById("filaUpload").innerHTML="";
@@ -1301,6 +1370,11 @@ async function salvar(){
   const erroIdade=ehGestorFotos()?erroIdadeCat():"";
   if(erroIdade){alert(erroIdade);return;}
   if(!payload.nome_completo||!payload.nome_profissional||!payload.email){alert("Preencha os campos obrigatórios: Nome Completo, Nome Profissional e Email.");return;}
+  if(!checarCNPJ()){
+    alert("O CNPJ não é válido. Confira os números na aba Pagamento.");
+    mudarTab("pagamento",document.querySelector(".side-nav .side-btn[onclick*='pagamento']"));
+    document.getElementById("cnpj").focus();return;
+  }
   if(!cpfAtual){
     if(!payload.cpf){alert("CPF é obrigatório.");return;}
     const cpfNovo=limparCPF(payload.cpf);
@@ -1740,6 +1814,7 @@ function aoMudarStatus(select){
 }
 
 // "se" = o campo só conta quando a condição vale. Não contam: Tipo Sanguíneo e Complemento (opcionais) e Regime (já vem preenchido).
+const regimePJ=v=>v("regime")==="PJ";
 let tiposDocAtual=[]; // tipos de documento anexados no cadastro aberto
 const valorCampo=id=>{if(id==="fotoBadge")return temBadge(id)?"1":"";if(id.startsWith("doc:"))return tiposDocAtual.includes(id.slice(4))?"1":"";const el=document.getElementById(id);return el&&el.value?el.value.trim():"";};
 const temBadge=id=>{const el=document.getElementById(id);return !!el&&el.style.display!=="none"&&parseInt(el.textContent)>0;};
@@ -1747,10 +1822,10 @@ const CAMPOS_POR_ABA={
   pessoais:[{id:"nome_completo",label:"Nome Completo"},{id:"nome_profissional",label:"Nome Profissional"},{id:"cpf",label:"CPF"},{id:"rg",label:"RG"},{id:"nascimento",label:"Data de Nascimento"},{id:"email",label:"Email"},{id:"peso",label:"Peso"},{id:"altura",label:"Altura"},{id:"tamanho_pe",label:"Tamanho do pé"},{id:"cor_cabelo",label:"Cor do Cabelo"}],
   contatos:[{id:"telefone",label:"Telefone"},{id:"telefone_emergencia",label:"Contato de Emergência"}],
   endereco:[{id:"cep",label:"CEP"},{id:"rua",label:"Rua"},{id:"numero",label:"Número"},{id:"bairro",label:"Bairro"},{id:"cidade",label:"Cidade"},{id:"uf",label:"UF"}],
-  pagamento:[{id:"pix_tipo",label:"Tipo PIX"},{id:"pix_chave",label:"Chave PIX"},{id:"pix_favorecido",label:"Favorecido PIX"},{id:"banco",label:"Banco"},{id:"banco_agencia",label:"Agência"},{id:"banco_conta",label:"Conta"},{id:"banco_tipo",label:"Tipo de Conta"}],
+  pagamento:[{id:"cnpj",label:"CNPJ",se:regimePJ},{id:"razao_social",label:"Razão social",se:regimePJ},{id:"pix_tipo",label:"Tipo PIX"},{id:"pix_chave",label:"Chave PIX"},{id:"pix_favorecido",label:"Favorecido PIX"},{id:"banco",label:"Banco"},{id:"banco_agencia",label:"Agência"},{id:"banco_conta",label:"Conta"},{id:"banco_tipo",label:"Tipo de Conta"}],
   funcional:[{id:"cargo",label:"Cargo"},{id:"status",label:"Status"},{id:"data_inicio",label:"Data de Início"},{id:"hora_entrada",label:"Hora de Entrada"},{id:"hora_saida",label:"Hora de Saída"},{id:"tem_folga",label:"Tem folga fixa?"},{id:"dia_folga",label:"Dia da Folga",se:v=>v("tem_folga")==="Sim"},{id:"salario_base",label:"Salário Base",se:v=>CARGOS_FIXOS.includes(v("cargo"))}],
   horarios:[],
-  docs:["RG","CPF","Comprovante de Residência","Contrato","Certidão de Nascimento","Diploma / Certificado"].map(t=>({id:"doc:"+t,label:"Doc.: "+t})), // "Outro" não conta
+  docs:["RG","CPF","Comprovante de Residência","Contrato","Certidão de Nascimento","Diploma / Certificado"].map(t=>({id:"doc:"+t,label:"Doc.: "+t})).concat({id:"doc:Cartão CNPJ / CCMEI",label:"Doc.: Cartão CNPJ / CCMEI",se:regimePJ}), // "Outro" não conta
   fotos:[{id:"fotoBadge",label:"Pelo menos 1 foto",se:v=>!CARGOS_FIXOS.includes(v("cargo"))}],
 };
 const TODOS_CAMPOS=Object.values(CAMPOS_POR_ABA).flat();
